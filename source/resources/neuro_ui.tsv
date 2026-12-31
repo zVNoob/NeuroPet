@@ -552,6 +552,8 @@ Vedal（烏龜）的顏色	Vedal's (the turtle's) colour	Vedal（カメ）の色
 網站找歌	Find online	サイトで探す	사이트에서 찾기	网站找歌
 已經有的	On this PC	持っている曲	가지고 있는 곡	已经有的
 播放清單	Queue	再生リスト	재생 목록	播放列表
+歌唱功能需要 FFmpeg	Singing requires FFmpeg	歌うには FFmpeg が必要です	노래 부르기에 FFmpeg가 필요합니다	歌唱功能需要 FFmpeg
+Linux 上的歌唱功能需要 FFmpeg 5–8 共用程式庫。請安裝發行版的 libavfilter 和 libavutil 執行階段套件，再試一次。	Singing on Linux requires the FFmpeg 5–8 shared libraries. Install your distribution’s libavfilter and libavutil runtime packages and try again.	Linux で歌うには FFmpeg 5–8 の共有ライブラリが必要です。ディストリビューションの libavfilter と libavutil のランタイムパッケージをインストールしてから、もう一度お試しください。	Linux에서 노래를 부르려면 FFmpeg 5–8 공유 라이브러리가 필요합니다. 배포판의 libavfilter 및 libavutil 런타임 패키지를 설치한 후 다시 시도하세요.	Linux 上的歌唱功能需要 FFmpeg 5–8 共享库。请安装发行版的 libavfilter 和 libavutil 运行时软件包，再试一次。
 歌單	Playlists	プレイリスト	플레이리스트	歌单
 已經在這台電腦裡的歌，點「唱」馬上唱，點「＋」放進播放清單或歌單。	Songs already on this PC. "Sing" starts one at once, "+" puts it into the queue or a playlist.	このパソコンにある曲です。「歌う」ですぐ歌い、「＋」で再生リストやプレイリストに入れます。	이 컴퓨터에 있는 곡이에요. "부르기"를 누르면 바로 부르고, "+"로 재생 목록이나 플레이리스트에 넣어요.	已经在这台电脑里的歌，点「唱」马上唱，点「＋」放进播放列表或歌单。
 照順序一首接一首唱。說「別唱了」會停在這一首，「下一首」就跳過。	They sing these one after another. "Stop singing" stops at this song, "next song" skips it.	順番に一曲ずつ歌います。「歌うのやめて」でこの曲で止まり、「次の曲」で飛ばします。	순서대로 한 곡씩 불러요. "그만 불러"라고 하면 이 곡에서 멈추고, "다음 곡"이면 넘겨요.	照顺序一首接一首唱。说「别唱了」会停在这一首，「下一首」就跳过。

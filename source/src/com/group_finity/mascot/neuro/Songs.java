@@ -4,6 +4,7 @@ import com.group_finity.mascot.Mascot;
 import com.group_finity.mascot.action.Ride;
 import com.group_finity.mascot.action.Sing;
 import com.sun.jna.Native;
+import com.sun.jna.Platform;
 import com.sun.jna.WString;
 import com.sun.jna.win32.StdCallLibrary;
 import java.awt.Point;
@@ -23,9 +24,11 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import javax.swing.JOptionPane;
+import javax.swing.SwingUtilities;
 
 /**
- * They sing: the songs in the folder "songs", played by Windows itself, while whoever sings stands at the microphone (action/Sing).
+ * They sing songs from the "songs" folder while whoever sings stands at the microphone (action/Sing).
  * <p>
  * A song is called 「who - title.mp3」 (who: Neuro, Evil, Neuro & Evil, Evil & Vedal ...; without it everybody may sing it). Beside it there can be a 「.sing」 with its
  * beats, the loud parts and how far the mouth is open (tools_src/songs/score.py); without one she sings to an even beat.
@@ -207,6 +210,27 @@ public final class Songs {
     }
     /** Test hook: replaces Windows. */
     static volatile java.util.function.Supplier<Player> mock = null;
+    private static boolean dependencyDialogOpen;
+
+    static boolean playbackAvailable() {
+        if (!Platform.isLinux() || mock != null) return true;
+        try {
+            LinuxSongDecoder.require();
+            return true;
+        } catch (IOException e) {
+            log.log(Level.FINE, "The Linux song decoder is unavailable", e);
+            if (!java.awt.GraphicsEnvironment.isHeadless()) SwingUtilities.invokeLater(() -> {
+                if (dependencyDialogOpen) return;
+                dependencyDialogOpen = true;
+                try {
+                    JOptionPane.showMessageDialog(null,
+                            Lang.t("Linux 上的歌唱功能需要 FFmpeg 5–8 共用程式庫。請安裝發行版的 libavfilter 和 libavutil 執行階段套件，再試一次。"),
+                            Lang.t("歌唱功能需要 FFmpeg"), JOptionPane.ERROR_MESSAGE);
+                } finally { dependencyDialogOpen = false; }
+            });
+            return false;
+        }
+    }
 
     /** The player that belongs to Windows (MCI). */
     static final class Windows implements Player {
@@ -449,7 +473,7 @@ public final class Songs {
     static synchronized boolean sing(Song s, Mascot asked) {
         if (s == null) return false;
         List<Mascot> cast = cast(s, asked);
-        if (cast.isEmpty()) return false;
+        if (cast.isEmpty() || !playbackAvailable()) return false;
         if (Hush.muted()) Hush.mute(false);                                                        // who asks for a song wants to hear it
         final Show before = now, show = new Show(s, cast);
         if (s.turtle() && NeuroCfg.on("SongRide")) show.rider = asked != null && "Tuteling".equals(Brain.base(asked.getImageSet())) ? asked : Brain.first("Tuteling");
@@ -554,10 +578,10 @@ public final class Songs {
         while (!s.stop && System.currentTimeMillis() - began < 7000 && Brain.talking()) Thread.sleep(50);                 // the answer first, then the song
         if (s.stop) { tell("stop"); return; }
         java.util.function.Supplier<Player> k = mock;
-        Player p = k != null ? k.get() : new Windows();
+        Player p = k != null ? k.get() : Platform.isLinux() ? new LinuxSongPlayer() : new Windows();
         double loud = -1;
         try {
-            if (!p.open(s.song.file)) { log.warning("Windows can not play " + s.song.file); s.broken = true; Brain.later(0, () -> Brain.songFails(s.cast.get(0))); return; }
+            if (!p.open(s.song.file)) { log.warning("Could not play " + s.song.file); s.broken = true; Brain.later(0, () -> Brain.songFails(s.cast.get(0))); return; }
             double all = s.song.seconds > 0 ? s.song.seconds : p.length();
             away = System.currentTimeMillis();
             Lights.start();
@@ -637,7 +661,8 @@ public final class Songs {
                 if (s.running) words(s); else unwords(s);
                 if (s.running) {
                     double x = p.position(), y = s.place();
-                    if (x < 0 || all > 0 && x >= all - 0.06 || t - free > 1500 && p.ended()) { s.running = false; s.through = true; tell("end"); break; }
+                    if (x < 0 || !(p instanceof LinuxSongPlayer) && all > 0 && x >= all - 0.06
+                            || (p instanceof LinuxSongPlayer || t - free > 1500) && p.ended()) { s.running = false; s.through = true; tell("end"); break; }
                     if (Math.abs(x - y) > 0.25 || y < 0.1) s.place(x); else s.place(y + (x - y) * 0.15);                   // Windows tells it in steps: a smooth clock that follows
                     double want = volume() * (Ear.listening() ? 0.12 : Brain.talking() ? 0.3 : 1);
                     if (loud < 0) loud = want;

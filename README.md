@@ -54,6 +54,11 @@ run on KDE Plasma/XWayland with uneven stacked monitors; compositor-specific
 visual behavior, native Wayland, audio and Windows-specific features remain
 experimental or unverified.
 
+**Sing** on Linux uses the FFmpeg 5–8 shared libraries for song playback and
+automatic lip-sync analysis. Install your distribution's `libavfilter` and
+`libavutil` runtime packages. NeuroPet opens a dialog if the libraries are
+unavailable when you try to sing.
+
 ### Updating a pet you already have
 
 From v2026.12.29 on, the pet tells you when there is a new version: press "Update now" and it does the rest. You can also look yourself: right-click → Settings → Basics → Check for updates.

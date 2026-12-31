@@ -1318,11 +1318,12 @@ public final class Brain {
         if (first == null && s.who.isEmpty()) first = "Tuteling".equals(base(near.getImageSet())) ? null : near;
         if (first == null && !s.who.isEmpty() || !Songs.any(s)) { life(near).cooldownUntil = 0; sayCategory(near, "song.away", true); return; }
         if (first == null) first = near;
+        if (!Songs.playbackAvailable()) return;
         Songs.cut();
         if (line != null) { life(first).cooldownUntil = 0; if (!sayCategory(first, line.equals("reply.sing") && s.inst() && !"Tuteling".equals(base(first.getImageSet())) ? "song.inst" : line, true)) sayCategory(first, "reply.sing", true); }
         Songs.sing(s, asked != null ? asked : first);
     }
-    /** Windows can not play the file. */
+    /** The audio player could not open the file. */
     static void songFails(Mascot m) { sayCategory(m, "song.fails", true); }
 
     // ------------------------------------------------------------ dialogues: talks and squabbles of Neuro and Evil

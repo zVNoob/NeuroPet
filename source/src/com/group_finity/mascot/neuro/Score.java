@@ -18,7 +18,7 @@ import java.util.Arrays;
 import java.util.Locale;
 
 /**
- * Listens through a new song once, on this PC, and writes its 「.sing」: the beats, the loud parts, and how far the mouth is open. Windows itself (Media Foundation) turns the file into sound.
+ * Listens through a new song once, on this PC, and writes its 「.sing」: the beats, the loud parts, and how far the mouth is open.
  * What sounds in the middle, as high as a voice, counts as the voice; with the times of the words the mouth stays shut between the lines. The songs that came with their own .sing
  * were done more exactly (tools_src/songs/score.py takes the voice out of the song first), this here is what can be had in a few seconds.
  */
@@ -101,8 +101,17 @@ final class Score {
     private interface Rate { void is(int rate); }
     private interface Frame { void at(int l, int r) throws IOException; }
 
-    /** By Windows (Media Foundation): mp3, m4a and whatever else it knows. */
     private static void decode(File f, Rate start, Frame to) throws IOException {
+        if (com.sun.jna.Platform.isLinux()) {
+            LinuxSongDecoder decoder = LinuxSongDecoder.require();
+            start.is(LinuxSongDecoder.RATE);
+            decoder.decode(f, (bytes, length) -> {
+                java.nio.ByteBuffer samples = java.nio.ByteBuffer.wrap(bytes, 0, length)
+                        .order(java.nio.ByteOrder.nativeOrder());
+                while (samples.hasRemaining()) to.at(samples.getShort(), samples.getShort());
+            });
+            return;
+        }
         boolean com = Ole32.INSTANCE.CoInitializeEx(null, 0).intValue() >= 0;
         Pointer reader = null, type = null, now = null;
         try {
