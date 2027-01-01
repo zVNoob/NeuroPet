@@ -1,6 +1,7 @@
 package com.group_finity.mascot.win;
 
-import com.group_finity.mascot.image.TranslucentWindow;
+import com.group_finity.mascot.platform.TranslucentWindow;
+import com.group_finity.mascot.platform.win.WindowsTranslucentWindow;
 
 /** Lets the Neuro layer fade a mascot's window (the window class itself is only visible inside this package). */
 public final class WindowAlpha {

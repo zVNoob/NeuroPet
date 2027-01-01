@@ -1,8 +1,8 @@
 package com.group_finity.mascot.neuro;
 
 import com.group_finity.mascot.Mascot;
-import com.group_finity.mascot.NativeFactory;
-import com.group_finity.mascot.image.TranslucentWindow;
+import com.group_finity.mascot.platform.NativeFactory;
+import com.group_finity.mascot.platform.TranslucentWindow;
 import com.group_finity.mascot.win.SmoothWindow;
 import java.awt.BasicStroke;
 import java.awt.Color;
@@ -72,7 +72,7 @@ final class Hearts {
     }
 
     private static void show(Cloud c, Mascot m) {
-        if (c.w == null) { c.w = NativeFactory.getInstance().newTransparentWindow(); c.s = SmoothWindow.of(c.w); if (c.s != null) { c.s.ghost(); c.w.setAlwaysOnTop(true); } }
+        if (c.w == null) { c.w = NativeFactory.getInstance().newTranslucentWindow(); c.s = SmoothWindow.of(c.w); if (c.s != null) { c.s.ghost(); c.w.setAlwaysOnTop(true); } }
         if (c.s == null) return;
         BufferedImage i = new BufferedImage(W, H, BufferedImage.TYPE_INT_ARGB_PRE);
         paint(i, c.hearts, m.getImageSet());

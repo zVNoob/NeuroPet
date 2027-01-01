@@ -1,8 +1,8 @@
 package com.group_finity.mascot.neuro;
 
 import com.group_finity.mascot.Mascot;
-import com.group_finity.mascot.NativeFactory;
-import com.group_finity.mascot.image.TranslucentWindow;
+import com.group_finity.mascot.platform.NativeFactory;
+import com.group_finity.mascot.platform.TranslucentWindow;
 import com.group_finity.mascot.win.SmoothWindow;
 import java.awt.BasicStroke;
 import java.awt.Color;
@@ -90,7 +90,7 @@ final class Bed {
             TranslucentWindow w = null; SmoothWindow s = null;
             try {
                 Thread.sleep(900);
-                if (!Bubble.mockUnseen) { w = NativeFactory.getInstance().newTransparentWindow(); s = SmoothWindow.of(w); if (s != null) { s.ghost(); w.setAlwaysOnTop(true); } }
+                if (!Bubble.mockUnseen) { w = NativeFactory.getInstance().newTranslucentWindow(); s = SmoothWindow.of(w); if (s != null) { s.ghost(); w.setAlwaysOnTop(true); } }
                 double k = Math.max(0.5, Songs.scaling()); int W = (int) (54 * k), H = (int) (64 * k); long t0 = System.currentTimeMillis(); boolean first = true;
                 while (!Brain.left(m) && Brain.behaviorName(m).equals("Doze")) {
                     double t = (System.currentTimeMillis() - t0) / 1000.0;

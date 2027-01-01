@@ -1,53 +1,57 @@
-/*
- * Decompiled with CFR 0.152.
- */
 package com.group_finity.mascot;
 
-import com.group_finity.mascot.DebugWindow;
-import com.group_finity.mascot.Main;
-import com.group_finity.mascot.Manager;
-import com.group_finity.mascot.NativeFactory;
+import com.group_finity.mascot.animation.Animation;
+import com.group_finity.mascot.animation.Hotspot;
 import com.group_finity.mascot.behavior.Behavior;
+import com.group_finity.mascot.behavior.BehaviorExecutionException;
+import com.group_finity.mascot.behavior.UserBehavior;
+import com.group_finity.mascot.config.BehaviorInstantiationException;
 import com.group_finity.mascot.config.Configuration;
 import com.group_finity.mascot.environment.Area;
 import com.group_finity.mascot.environment.MascotEnvironment;
-import com.group_finity.mascot.exception.CantBeAliveException;
-import com.group_finity.mascot.hotspot.Hotspot;
 import com.group_finity.mascot.image.MascotImage;
-import com.group_finity.mascot.image.TranslucentWindow;
-import com.group_finity.mascot.menu.JLongMenu;
+import com.group_finity.mascot.menu.MenuScroller;
 import com.group_finity.mascot.neuro.Smooth;
+import com.group_finity.mascot.platform.NativeFactory;
+import com.group_finity.mascot.platform.TranslucentWindow;
 import com.group_finity.mascot.sound.Sounds;
-import java.awt.Cursor;
-import java.awt.Point;
-import java.awt.Rectangle;
-import java.awt.event.ActionEvent;
-import java.awt.event.ActionListener;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
-import java.awt.event.MouseMotionListener;
-import java.io.Serializable;
-import java.util.ArrayList;
-import java.util.Iterator;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.logging.Level;
-import java.util.logging.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import javax.sound.sampled.Clip;
-import javax.swing.JMenuItem;
-import javax.swing.JPopupMenu;
-import javax.swing.JSeparator;
-import javax.swing.SwingUtilities;
+import javax.swing.*;
 import javax.swing.event.PopupMenuEvent;
 import javax.swing.event.PopupMenuListener;
+import java.awt.*;
+import java.awt.event.*;
+import java.awt.geom.Ellipse2D;
+import java.lang.reflect.InvocationTargetException;
+import java.util.*;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.ReadWriteLock;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
 
-public class Mascot
-implements Serializable {
-    private static final long serialVersionUID = 1L;
-    private static final Logger log = Logger.getLogger(Mascot.class.getName());
-    private static AtomicInteger lastId = new AtomicInteger();
+/**
+ * Represents an instance of a mascot character in the desktop environment.
+ * Preserves NeuroPet's {@link Smooth}, {@link com.group_finity.mascot.neuro.Petting},
+ * {@link com.group_finity.mascot.neuro.Brain}, {@link com.group_finity.mascot.neuro.Ledges},
+ * {@link com.group_finity.mascot.neuro.Hide}, {@link com.group_finity.mascot.neuro.Cookie},
+ * {@link com.group_finity.mascot.neuro.Props}, {@link com.group_finity.mascot.neuro.Drop},
+ * and {@link com.group_finity.mascot.win.WindowAlpha} hooks on the JDK 25 engine.
+ *
+ * @author Yuki Yamada
+ * @author Shimeji-ee Group
+ */
+public class Mascot {
+    private static final Logger log = LoggerFactory.getLogger(Mascot.class);
+
+    private static final AtomicInteger lastId = new AtomicInteger();
+
     private final int id;
     private String imageSet;
-    private final TranslucentWindow window = NativeFactory.getInstance().newTransparentWindow();
+    private final MascotEnvironment environment = new MascotEnvironment(this);
+    private TranslucentWindow window;
     private Manager manager = null;
     private Point anchor = new Point(0, 0);
     private MascotImage image = null;
@@ -57,203 +61,265 @@ implements Serializable {
     private boolean animating = true;
     private boolean paused = false;
     private boolean dragging = false;
-    private MascotEnvironment environment = new MascotEnvironment(this);
     private String sound = null;
     protected DebugWindow debugWindow = null;
-    private ArrayList<String> affordances = new ArrayList(5);
-    private ArrayList<Hotspot> hotspots = new ArrayList(5);
+    private final List<String> affordances = new ArrayList<>(5);
+    private final List<Hotspot> hotspots = new ArrayList<>(5);
+    private final ReadWriteLock hotspotLock = new ReentrantReadWriteLock();
+    private final ReadWriteLock imageFieldLock = new ReentrantReadWriteLock();
+    private boolean hotspotClicked = false;
     private Point cursor = null;
+    private Point prevImageAnchor;
+    private Dimension prevImageSize;
+    private Map<String, Object> variables;
+    private boolean needsRepaint = false;
+    private int neuroTroubles = 0;
 
-    public Mascot(String imageSet) {
-        this.id = lastId.incrementAndGet();
+    public Mascot(final String imageSet) {
+        id = lastId.incrementAndGet();
         this.imageSet = imageSet;
-        log.log(Level.INFO, "Created a mascot ({0})", this);
-        this.getWindow().setAlwaysOnTop(true);
-        this.getWindow().asComponent().addMouseListener(new MouseAdapter(){
 
-            @Override
-            public void mousePressed(MouseEvent e) {
-                Mascot.this.mousePressed(e);
-            }
+        log.info("Created mascot \"{}\" with image set \"{}\"", this, imageSet);
 
-            @Override
-            public void mouseReleased(MouseEvent e) {
-                Mascot.this.mouseReleased(e);
-            }
-        });
-        com.group_finity.mascot.neuro.Drop.accept(this, this.getWindow().asComponent());
-        this.getWindow().asComponent().addMouseMotionListener(new MouseMotionListener(){
+        Runnable createWin = () -> {
+            window = NativeFactory.getInstance().newTranslucentWindow();
+            window.setAlwaysOnTop(true);
 
-            @Override
-            public void mouseMoved(MouseEvent e) {
-                e = Smooth.inPicture(Mascot.this, e);
-                if (Mascot.this.paused) {
-                    Mascot.this.refreshCursor(false);
-                } else if (Mascot.this.isHotspotClicked()) {
-                    Mascot.this.setCursorPosition(e.getPoint());
-                } else {
-                    Mascot.this.refreshCursor(e.getPoint());
+            final Component windowComponent = window.asComponent();
+            windowComponent.addMouseListener(new MouseAdapter() {
+                @Override
+                public void mousePressed(final MouseEvent e) {
+                    Mascot.this.mousePressed(e);
                 }
-            }
 
-            @Override
-            public void mouseDragged(MouseEvent e) {
-                e = Smooth.inPicture(Mascot.this, e);
-                if (Mascot.this.paused) {
-                    Mascot.this.refreshCursor(false);
-                } else if (Mascot.this.isHotspotClicked()) {
-                    Mascot.this.setCursorPosition(e.getPoint());
-                } else {
-                    Mascot.this.refreshCursor(e.getPoint());
+                @Override
+                public void mouseReleased(final MouseEvent e) {
+                    Mascot.this.mouseReleased(e);
                 }
+            });
+            com.group_finity.mascot.neuro.Drop.accept(this, windowComponent);
+            windowComponent.addMouseMotionListener(new MouseMotionListener() {
+                @Override
+                public void mouseMoved(final MouseEvent e) {
+                    MouseEvent me = Smooth.inPicture(Mascot.this, e);
+                    if (paused) {
+                        refreshCursor(false);
+                    } else if (isHotspotClicked()) {
+                        setCursorPosition(me.getPoint());
+                    } else {
+                        refreshCursor(me.getPoint());
+                    }
+                }
+
+                @Override
+                public void mouseDragged(final MouseEvent e) {
+                    MouseEvent me = Smooth.inPicture(Mascot.this, e);
+                    if (paused) {
+                        refreshCursor(false);
+                    } else if (isHotspotClicked()) {
+                        setCursorPosition(me.getPoint());
+                    } else {
+                        refreshCursor(me.getPoint());
+                    }
+                }
+            });
+        };
+        if (SwingUtilities.isEventDispatchThread()) {
+            createWin.run();
+        } else {
+            try {
+                SwingUtilities.invokeAndWait(createWin);
+            } catch (InterruptedException | InvocationTargetException e) {
+                throw new RuntimeException(e);
             }
-        });
+        }
     }
 
+    @Override
     public String toString() {
-        return "mascot" + this.id;
+        return "mascot" + id;
     }
 
-    private void mousePressed(MouseEvent event) {
-        if (javax.swing.SwingUtilities.isLeftMouseButton(event) && com.group_finity.mascot.neuro.Hide.click(this)) return;      // found
-        if (javax.swing.SwingUtilities.isLeftMouseButton(event)) com.group_finity.mascot.neuro.Brain.beforeMousePressed(this);
-        if (!this.isPaused() && this.getBehavior() != null) {
+    private void mousePressed(final MouseEvent event) {
+        if (SwingUtilities.isLeftMouseButton(event) && com.group_finity.mascot.neuro.Hide.click(this)) {
+            return;
+        }
+        if (SwingUtilities.isLeftMouseButton(event)) {
+            com.group_finity.mascot.neuro.Brain.beforeMousePressed(this);
+        }
+        if (!isPaused() && getBehavior() != null) {
             try {
-                synchronized (this.engineLock()) {
-                    this.getBehavior().mousePressed(Smooth.inPicture(this, event));
+                synchronized (engineLock()) {
+                    getBehavior().mousePressed(Smooth.inPicture(this, event));
                 }
-            }
-            catch (CantBeAliveException e) {
-                log.log(Level.SEVERE, "Fatal Error", e);
-                Main.showError(Main.getInstance().getLanguageBundle().getString("SevereShimejiErrorErrorMessage") + "\n" + e.getMessage() + "\n" + Main.getInstance().getLanguageBundle().getString("SeeLogForDetails"));
-                this.dispose();
+            } catch (final BehaviorExecutionException e) {
+                log.error("Severe error in mouse press handler for mascot \"{}\"", this, e);
+                Main.showError(Main.getInstance().getLanguageBundle().getString("SevereShimejiErrorErrorMessage"), e);
+                dispose();
             }
         }
-        if (javax.swing.SwingUtilities.isLeftMouseButton(event)) com.group_finity.mascot.neuro.Brain.onMousePressed(this);
+        if (SwingUtilities.isLeftMouseButton(event)) {
+            com.group_finity.mascot.neuro.Brain.onMousePressed(this);
+        }
     }
 
-    private void mouseReleased(MouseEvent event) {
-        boolean neuroClick = javax.swing.SwingUtilities.isLeftMouseButton(event) && !event.isPopupTrigger() && com.group_finity.mascot.neuro.Brain.onMouseReleased(this);
-        if (event.isPopupTrigger() && !com.group_finity.mascot.neuro.Cookie.inHand() && !com.group_finity.mascot.neuro.Props.inHand()) {
-            SwingUtilities.invokeLater(() -> this.showPopup(event.getX(), event.getY()));
-        } else if (!this.isPaused() && this.getBehavior() != null) {
+    private void mouseReleased(final MouseEvent event) {
+        boolean neuroClick = SwingUtilities.isLeftMouseButton(event) && !event.isPopupTrigger()
+                && com.group_finity.mascot.neuro.Brain.onMouseReleased(this);
+        if (event.isPopupTrigger() && !com.group_finity.mascot.neuro.Cookie.inHand()
+                && !com.group_finity.mascot.neuro.Props.inHand()) {
+            SwingUtilities.invokeLater(() -> showPopup(event.getX(), event.getY()));
+        } else if (!isPaused() && getBehavior() != null) {
             try {
-                synchronized (this.engineLock()) {
-                    this.getBehavior().mouseReleased(Smooth.inPicture(this, event));
+                synchronized (engineLock()) {
+                    getBehavior().mouseReleased(Smooth.inPicture(this, event));
                 }
-            }
-            catch (CantBeAliveException e) {
-                log.log(Level.SEVERE, "Fatal Error", e);
-                Main.showError(Main.getInstance().getLanguageBundle().getString("SevereShimejiErrorErrorMessage") + "\n" + e.getMessage() + "\n" + Main.getInstance().getLanguageBundle().getString("SeeLogForDetails"));
-                this.dispose();
+            } catch (final BehaviorExecutionException e) {
+                log.error("Severe error in mouse release handler for mascot \"{}\"", this, e);
+                Main.showError(Main.getInstance().getLanguageBundle().getString("SevereShimejiErrorErrorMessage"), e);
+                dispose();
             }
         }
-        if (neuroClick) com.group_finity.mascot.neuro.Brain.afterClick(this);
+        if (neuroClick) {
+            com.group_finity.mascot.neuro.Brain.afterClick(this);
+        }
     }
 
-    private void showPopup(int x, int y) {
-        JPopupMenu popup = this.neuroPopup();
-        this.getWindow().asComponent().requestFocus();
-        popup.show(this.getWindow().asComponent(), x, y);
+    private void showPopup(final int x, final int y) {
+        JPopupMenu popup = neuroPopup();
+        window.asComponent().requestFocus();
+        popup.show(window.asComponent(), x, y);
     }
+
     private JPopupMenu neuroPopup() {
-        JPopupMenu popup = new JPopupMenu();
-        popup.addPopupMenuListener(new PopupMenuListener(){
-
+        final JPopupMenu popup = new JPopupMenu();
+        final ResourceBundle languageBundle = Main.getInstance().getLanguageBundle();
+        popup.addPopupMenuListener(new PopupMenuListener() {
             @Override
             public void popupMenuCanceled(PopupMenuEvent e) {
             }
 
             @Override
             public void popupMenuWillBecomeInvisible(PopupMenuEvent e) {
-                Mascot.this.setAnimating(true);
+                setAnimating(true);
             }
 
             @Override
             public void popupMenuWillBecomeVisible(PopupMenuEvent e) {
-                Mascot.this.setAnimating(false);
+                setAnimating(false);
             }
         });
-        JMenuItem increaseMenu = new JMenuItem(Main.getInstance().getLanguageBundle().getString("CallAnother"));
-        increaseMenu.addActionListener(event -> Main.getInstance().createMascot(this.imageSet));
-        JMenuItem disposeMenu = new JMenuItem(Main.getInstance().getLanguageBundle().getString("Dismiss"));
-        disposeMenu.addActionListener(e -> this.dispose());
-        JMenuItem gatherMenu = new JMenuItem(Main.getInstance().getLanguageBundle().getString("FollowCursor"));
-        gatherMenu.addActionListener(event -> this.getManager().setBehaviorAll(Main.getInstance().getConfiguration(this.imageSet), "ChaseMouse", this.imageSet));
-        JMenuItem oneMenu = new JMenuItem(Main.getInstance().getLanguageBundle().getString("DismissOthers"));
-        oneMenu.addActionListener(event -> this.getManager().remainOne(this.imageSet));
-        JMenuItem onlyOneMenu = new JMenuItem(Main.getInstance().getLanguageBundle().getString("DismissAllOthers"));
-        onlyOneMenu.addActionListener(event -> this.getManager().remainOne(this));
-        JMenuItem restoreMenu = new JMenuItem(Main.getInstance().getLanguageBundle().getString("RestoreWindows"));
+
+        JMenuItem increaseMenu = new JMenuItem(languageBundle.getString("CallAnother"));
+        increaseMenu.addActionListener(event -> Main.getInstance().createMascot(imageSet));
+
+        JMenuItem disposeMenu = new JMenuItem(languageBundle.getString("Dismiss"));
+        disposeMenu.addActionListener(e -> dispose());
+
+        JMenuItem gatherMenu = new JMenuItem(languageBundle.getString("FollowCursor"));
+        gatherMenu.addActionListener(event -> {
+            if (getManager() != null) {
+                getManager().setBehaviorAll(UserBehavior.BEHAVIORNAME_CHASEMOUSE, imageSet);
+            }
+        });
+
+        JMenuItem oneMenu = new JMenuItem(languageBundle.getString("DismissOthers"));
+        oneMenu.addActionListener(event -> {
+            if (getManager() != null) {
+                getManager().remainOne(imageSet);
+            }
+        });
+
+        JMenuItem onlyOneMenu = new JMenuItem(languageBundle.getString("DismissAllOthers"));
+        onlyOneMenu.addActionListener(event -> {
+            if (getManager() != null) {
+                getManager().remainOne(this);
+            }
+        });
+
+        JMenuItem restoreMenu = new JMenuItem(languageBundle.getString("RestoreWindows"));
         restoreMenu.addActionListener(event -> com.group_finity.mascot.neuro.Reach.restore(NativeFactory.getInstance().getEnvironment()));
-        JMenuItem debugMenu = new JMenuItem(Main.getInstance().getLanguageBundle().getString("RevealStatistics"));
+
+        JMenuItem debugMenu = new JMenuItem(languageBundle.getString("RevealStatistics"));
         debugMenu.addActionListener(event -> {
-            if (this.debugWindow == null) {
-                this.debugWindow = new DebugWindow();
+            if (debugWindow == null) {
+                debugWindow = new DebugWindow();
             }
-            this.debugWindow.setVisible(true);
+            debugWindow.setVisible(true);
         });
-        JMenuItem closeMenu = new JMenuItem(Main.getInstance().getLanguageBundle().getString("DismissAll"));
+
+        JMenuItem closeMenu = new JMenuItem(languageBundle.getString("DismissAll"));
         closeMenu.addActionListener(e -> Main.getInstance().exit());
-        JMenuItem pauseMenu = new JMenuItem(this.isAnimating() ? Main.getInstance().getLanguageBundle().getString("PauseAnimations") : Main.getInstance().getLanguageBundle().getString("ResumeAnimations"));
-        pauseMenu.addActionListener(event -> this.setPaused(!this.isPaused()));
-        JLongMenu submenu = new JLongMenu(Main.getInstance().getLanguageBundle().getString("SetBehaviour"), 30);
+
+        JMenuItem pauseMenu = new JMenuItem(isAnimating()
+                ? languageBundle.getString("PauseAnimations")
+                : languageBundle.getString("ResumeAnimations"));
+        pauseMenu.addActionListener(event -> setPaused(!isPaused()));
+
+        JMenu submenu = new JMenu(languageBundle.getString("SetBehaviour"));
         submenu.setAutoscrolls(true);
-        java.util.List<JMenuItem> neuroActs = new java.util.ArrayList<JMenuItem>();
-        Configuration config = Main.getInstance().getConfiguration(this.getImageSet());
-        Iterator<String> iterator = config.getBehaviorNames().iterator();
-        while (iterator.hasNext()) {
-            String behaviorName;
-            final String command = behaviorName = iterator.next();
-            try {
-                Behavior behaviour = Main.getInstance().getConfiguration(this.getImageSet()).buildBehavior(command);
-                if (behaviour.isHidden()) continue;
-                JMenuItem item = new JMenuItem(Main.getInstance().getLanguageBundle().containsKey(behaviorName) ? Main.getInstance().getLanguageBundle().getString(behaviorName) : behaviorName.replaceAll("([a-z])(IE)?([A-Z])", "$1 $2 $3").replaceAll("  ", " "));
+        List<JMenuItem> neuroActs = new ArrayList<>();
+        Configuration config = Main.getInstance().getConfiguration(getImageSet());
+        if (config != null) {
+            for (final String behaviorName : config.getBehaviorNames()) {
+                if (config.isBehaviorHidden(behaviorName)) {
+                    continue;
+                }
+                String displayName = languageBundle.containsKey(behaviorName)
+                        ? languageBundle.getString(behaviorName)
+                        : behaviorName.replaceAll("([a-z])(IE)?([A-Z])", "$1 $2 $3").replaceAll("  ", " ");
+                JMenuItem item = new JMenuItem(displayName);
                 String neuroWhy = null;
                 try {
                     neuroWhy = NeuroExtras.menuBlockReason(this, config, behaviorName);
-                } catch (Throwable neuroErr) {
+                } catch (Throwable ignored) {
                     neuroWhy = null;
                 }
                 if (neuroWhy != null) {
                     item.setEnabled(false);
                     item.setToolTipText(neuroWhy);
                 }
-                item.addActionListener(new ActionListener(){
-
-                    @Override
-                    public void actionPerformed(ActionEvent e) {
-                        try {
-                            Mascot.this.setBehavior(Main.getInstance().getConfiguration(Mascot.this.getImageSet()).buildBehavior(command));
-                        }
-                        catch (Exception err) {
-                            log.log(Level.SEVERE, "Error ({0})", this);
-                            Main.showError(Main.getInstance().getLanguageBundle().getString("CouldNotSetBehaviourErrorMessage") + "\n" + err.getMessage() + "\n" + Main.getInstance().getLanguageBundle().getString("SeeLogForDetails"));
-                        }
+                item.addActionListener(e -> {
+                    try {
+                        setBehavior(config.buildBehavior(behaviorName));
+                    } catch (BehaviorInstantiationException | BehaviorExecutionException err) {
+                        log.error("Failed to set behavior to \"{}\" for mascot \"{}\"", behaviorName, Mascot.this, err);
+                        Main.showError(String.format(languageBundle.getString("FailedSetBehaviourErrorMessage"), behaviorName, Mascot.this), err);
                     }
                 });
                 neuroActs.add(item);
             }
-            catch (Exception exception) {}
         }
+
         boolean neuroUi = true;
-        try {                                                                   // Neuro v3: a small panel with pages instead of one long list (it was higher than the screen)
+        try {
             closeMenu.setText("全部關閉（結束桌寵）");
             closeMenu.putClientProperty(com.group_finity.mascot.neuro.NeuroMenus.DANGER_KEY, Boolean.TRUE);
-            com.group_finity.mascot.neuro.NeuroUi.panel(popup, this, neuroActs, java.util.Arrays.asList(gatherMenu, increaseMenu, restoreMenu, debugMenu), java.util.Arrays.asList(disposeMenu, oneMenu, onlyOneMenu, closeMenu), pauseMenu);
-        } catch (Throwable neuroErr) { neuroUi = false; popup.removeAll(); log.log(Level.WARNING, "menu", neuroErr); }
+            com.group_finity.mascot.neuro.NeuroUi.panel(
+                    popup, this, neuroActs,
+                    Arrays.asList(gatherMenu, increaseMenu, restoreMenu, debugMenu),
+                    Arrays.asList(disposeMenu, oneMenu, onlyOneMenu, closeMenu),
+                    pauseMenu);
+        } catch (Throwable neuroErr) {
+            neuroUi = false;
+            popup.removeAll();
+            log.warn("menu", neuroErr);
+        }
         if (!neuroUi) {
-            for (JMenuItem act : neuroActs) submenu.add(act);
+            for (JMenuItem act : neuroActs) {
+                submenu.add(act);
+            }
+            MenuScroller.setScrollerFor(submenu, 30, 125);
             popup.add(increaseMenu);
-            popup.add(new JSeparator());
+            popup.addSeparator();
             popup.add(gatherMenu);
             popup.add(restoreMenu);
             popup.add(debugMenu);
-            popup.add(new JSeparator());
+            popup.addSeparator();
             popup.add(submenu);
-            popup.add(new JSeparator());
+            popup.addSeparator();
             popup.add(pauseMenu);
-            popup.add(new JSeparator());
+            popup.addSeparator();
             popup.add(disposeMenu);
             popup.add(oneMenu);
             popup.add(onlyOneMenu);
@@ -263,125 +329,189 @@ implements Serializable {
         return popup;
     }
 
-    private int neuroTroubles = 0;
-    /** Neuro v3: something went wrong with this one. Without this the thread that moves everybody ended, and all of them stood still for good (a clone that went away in the middle of a hug). */
+    /**
+     * Something went wrong with this mascot; recover to "Fall" so the manager thread doesn't die.
+     */
     private void neuroTrouble(RuntimeException e) {
-        if (this.manager == null || !this.isAnimating()) return;                    // it is gone already
-        if (this.neuroTroubles++ < 20) log.log(Level.WARNING, "Trouble with " + this + " in " + this.getBehavior(), e);
-        try { this.setBehavior(Main.getInstance().getConfiguration(this.getImageSet()).buildBehavior("Fall")); } catch (Throwable t) { log.log(Level.FINE, "Fall", t); }
+        if (manager == null || !isAnimating()) {
+            return;
+        }
+        if (neuroTroubles++ < 20) {
+            log.warn("Trouble with {} in {}", this, getBehavior(), e);
+        }
+        try {
+            setBehavior(Main.getInstance().getConfiguration(getImageSet()).buildBehavior(UserBehavior.BEHAVIORNAME_FALL));
+        } catch (Throwable t) {
+            log.debug("Fall recovery failed", t);
+        }
     }
 
-    void tick() {
-        this.environment.step();    // Neuro v3: the places inside a full-screen window follow the page
-        if (this.isAnimating()) {
-            if (this.getBehavior() != null) {
+    synchronized void tick() {
+        environment.step();
+        if (isAnimating()) {
+            if (getBehavior() != null) {
                 try {
-                    this.getBehavior().next();
+                    getBehavior().next();
+                } catch (final BehaviorExecutionException e) {
+                    log.error("Could not get next behavior for mascot \"{}\"", this, e);
+                    Main.showError(String.format(Main.getInstance().getLanguageBundle().getString("CouldNotGetNextBehaviourErrorMessage"), this), e);
+                    dispose();
+                } catch (RuntimeException e) {
+                    neuroTrouble(e);
                 }
-                catch (CantBeAliveException e) {
-                    log.log(Level.SEVERE, "Fatal Error.", e);
-                    Main.showError(Main.getInstance().getLanguageBundle().getString("CouldNotGetNextBehaviourErrorMessage") + "\n" + e.getMessage() + "\n" + Main.getInstance().getLanguageBundle().getString("SeeLogForDetails"));
-                    this.dispose();
-                }
-                catch (RuntimeException e) { this.neuroTrouble(e); }
-                this.setTime(this.getTime() + 1);
+                time++;
             }
-            if (this.debugWindow != null) {
-                this.debugWindow.setBehaviour(this.behavior.toString().substring(9, this.behavior.toString().length() - 1).replaceAll("([a-z])(IE)?([A-Z])", "$1 $2 $3").replaceAll("  ", " "));
-                this.debugWindow.setShimejiX(this.anchor.x);
-                this.debugWindow.setShimejiY(this.anchor.y);
-                Area activeWindow = this.environment.getActiveIE();
-                this.debugWindow.setWindowTitle(this.environment.getActiveIETitle());
-                this.debugWindow.setWindowX(activeWindow.getLeft());
-                this.debugWindow.setWindowY(activeWindow.getTop());
-                this.debugWindow.setWindowWidth(activeWindow.getWidth());
-                this.debugWindow.setWindowHeight(activeWindow.getHeight());
-                Area workArea = this.environment.getWorkArea();
-                this.debugWindow.setEnvironmentX(workArea.getLeft());
-                this.debugWindow.setEnvironmentY(workArea.getTop());
-                this.debugWindow.setEnvironmentWidth(workArea.getWidth());
-                this.debugWindow.setEnvironmentHeight(workArea.getHeight());
+            if (debugWindow != null && debugWindow.isVisible()) {
+                String behaviorName = behavior instanceof UserBehavior ub
+                        ? ub.getName().replaceAll("([a-z])(IE)?([A-Z])", "$1 $2 $3").replaceAll("  ", " ")
+                        : "";
+                int anchorX = anchor.x;
+                int anchorY = anchor.y;
+                Area activeWindow = environment.getActiveIE();
+                String activeWindowTitle = environment.getActiveIETitle();
+                int activeWindowX = activeWindow.getLeft();
+                int activeWindowY = activeWindow.getTop();
+                int activeWindowWidth = activeWindow.getWidth();
+                int activeWindowHeight = activeWindow.getHeight();
+                Area workArea = environment.getWorkArea();
+                int environmentX = workArea.getLeft();
+                int environmentY = workArea.getTop();
+                int environmentWidth = workArea.getWidth();
+                int environmentHeight = workArea.getHeight();
+                SwingUtilities.invokeLater(() -> {
+                    if (debugWindow != null) {
+                        debugWindow.setBehavior(behaviorName);
+                        debugWindow.setShimejiX(anchorX);
+                        debugWindow.setShimejiY(anchorY);
+                        debugWindow.setWindowTitle(activeWindowTitle);
+                        debugWindow.setWindowX(activeWindowX);
+                        debugWindow.setWindowY(activeWindowY);
+                        debugWindow.setWindowWidth(activeWindowWidth);
+                        debugWindow.setWindowHeight(activeWindowHeight);
+                        debugWindow.setEnvironmentX(environmentX);
+                        debugWindow.setEnvironmentY(environmentY);
+                        debugWindow.setEnvironmentWidth(environmentWidth);
+                        debugWindow.setEnvironmentHeight(environmentHeight);
+                    }
+                });
             }
         }
     }
 
-    /*
-     * WARNING - Removed try catching itself - possible behaviour change.
-     */
     public void apply() {
         com.group_finity.mascot.neuro.Ledges.stepDone();
-        try { this.neuroApply(); } catch (RuntimeException e) { this.neuroTrouble(e); }
+        try {
+            neuroApply();
+        } catch (RuntimeException e) {
+            neuroTrouble(e);
+        }
     }
+
     private void neuroApply() {
-        if (this.isAnimating()) {
-            if (this.getImage() != null && Smooth.show(this, this.getWindow())) {
-                com.group_finity.mascot.neuro.Brain.follow(this);
-            } else if (this.getImage() != null) {
-                Smooth.Worn on = Smooth.worn(this);                               // a hat, a scarf, an umbrella (Neuro v3)
-                Rectangle place = this.getBounds();
-                if (on != null) place = new Rectangle(place.x - on.ox, place.y - on.oy, on.w, on.h);
-                this.getWindow().asComponent().setBounds(place);
-                this.getWindow().setImage(on != null ? on.image : this.getImage().getImage());
-                if (!this.getWindow().asComponent().isVisible()) {
-                    this.getWindow().asComponent().setVisible(true);
-                }
-                this.getWindow().updateImage();
-                com.group_finity.mascot.neuro.Brain.follow(this);
-            } else if (this.getWindow().asComponent().isVisible()) {
-                Smooth.hidden(this);
-                this.getWindow().asComponent().setVisible(false);
+        if (!isAnimating()) {
+            return;
+        }
+        if (getImage() != null && Smooth.show(this, getWindow())) {
+            com.group_finity.mascot.neuro.Brain.follow(this);
+        } else if (getImage() != null) {
+            Smooth.Worn on = Smooth.worn(this);
+            Rectangle place = getBounds();
+            if (on != null) {
+                place = new Rectangle(place.x - on.ox, place.y - on.oy, on.w, on.h);
             }
-            if (!Sounds.isMuted() && this.sound != null && Sounds.contains(this.sound)) {
-                Logger logger = log;
-                synchronized (logger) {
-                    Clip clip = Sounds.getSound(this.sound);
-                    if (!clip.isRunning()) {
-                        clip.stop();
-                        clip.setMicrosecondPosition(0L);
-                        clip.start();
-                    }
-                }
+            getWindow().asComponent().setBounds(place);
+            getWindow().setImage(on != null ? on.image : getImage().getImage());
+            if (!getWindow().asComponent().isVisible()) {
+                getWindow().asComponent().setVisible(true);
+            }
+            getWindow().updateImage();
+            com.group_finity.mascot.neuro.Brain.follow(this);
+        } else if (getWindow().asComponent().isVisible()) {
+            Smooth.hidden(this);
+            getWindow().asComponent().setVisible(false);
+        }
+        needsRepaint = false;
+
+        if (Sounds.isEnabled() && sound != null && Sounds.contains(sound)) {
+            Clip clip = Sounds.get(sound);
+            if (!clip.isRunning()) {
+                clip.stop();
+                clip.setMicrosecondPosition(0L);
+                clip.start();
             }
         }
     }
 
     public void dispose() {
-        log.log(Level.INFO, "destroy mascot ({0})", this);
-        if (this.debugWindow != null) {
-            this.debugWindow.setVisible(false);
-            this.debugWindow = null;
+        log.info("Destroying mascot \"{}\"", this);
+        if (debugWindow != null) {
+            final DebugWindow dw = debugWindow;
+            debugWindow = null;
+            if (SwingUtilities.isEventDispatchThread()) {
+                dw.dispose();
+            } else {
+                SwingUtilities.invokeLater(dw::dispose);
+            }
         }
-        this.animating = false;
+        animating = false;
+        affordances.clear();
         com.group_finity.mascot.neuro.Brain.disposed(this);
         Smooth.gone(this);
-        final TranslucentWindow old = this.getWindow();
-        // Closing a window waits for the event thread, and that one may be waiting for the engine (a click): the engine must not wait here (Neuro v3)
-        if (SwingUtilities.isEventDispatchThread()) old.dispose(); else SwingUtilities.invokeLater(old::dispose);
-        if (this.getManager() != null) {
-            this.getManager().remove(this);
+        final TranslucentWindow old = getWindow();
+        if (old != null) {
+            if (SwingUtilities.isEventDispatchThread()) {
+                old.dispose();
+            } else {
+                SwingUtilities.invokeLater(old::dispose);
+            }
+        }
+        if (getManager() != null) {
+            getManager().remove(this);
         }
     }
 
     private void refreshCursor(Point position) {
-        if (com.group_finity.mascot.neuro.Petting.handle(this, position)) { this.getWindow().asComponent().setCursor(Cursor.getPredefinedCursor(Cursor.MOVE_CURSOR)); return; }    // here the turtle can be picked up
-        boolean useHand = com.group_finity.mascot.neuro.Petting.onHead(this, position) || this.hotspots.stream().anyMatch(hotspot -> hotspot.contains(this, position));
-        this.refreshCursor(useHand);
+        if (paused || position == null) {
+            refreshCursor(false);
+            return;
+        }
+        if (com.group_finity.mascot.neuro.Petting.handle(this, position)) {
+            window.asComponent().setCursor(Cursor.getPredefinedCursor(Cursor.MOVE_CURSOR));
+            return;
+        }
+        Configuration cfg = Main.getInstance().getConfiguration(imageSet);
+        boolean useHand = com.group_finity.mascot.neuro.Petting.onHead(this, position);
+        if (!useHand) {
+            hotspotLock.readLock().lock();
+            try {
+                useHand = hotspots.stream().anyMatch(hotspot ->
+                        hotspot.contains(this, position) &&
+                                (cfg == null || cfg.isBehaviorEnabled(hotspot.getBehaviour(), this)));
+            } finally {
+                hotspotLock.readLock().unlock();
+            }
+        }
+        refreshCursor(useHand);
     }
 
-    private void refreshCursor(Boolean useHand) {
-        this.getWindow().asComponent().setCursor(Cursor.getPredefinedCursor(useHand != false ? 12 : 0));
+    private void refreshCursor(boolean useHand) {
+        int type = useHand ? Cursor.HAND_CURSOR : Cursor.DEFAULT_CURSOR;
+        Component windowComponent = window.asComponent();
+        if (windowComponent.getCursor().getType() != type) {
+            windowComponent.setCursor(Cursor.getPredefinedCursor(type));
+        }
     }
 
     public Manager getManager() {
-        return this.manager;
+        return manager;
     }
 
-    public void setManager(Manager manager) {
+    public void setManager(final Manager manager) {
         this.manager = manager;
     }
 
     public Point getAnchor() {
-        return this.anchor;
+        return anchor;
     }
 
     public void setAnchor(Point anchor) {
@@ -389,15 +519,28 @@ implements Serializable {
     }
 
     public MascotImage getImage() {
-        return this.image;
+        return image;
     }
 
-    public void setImage(MascotImage image) {
+    public void setImage(final MascotImage image) {
+        if (this.image == null && image == null || this.image != null && this.image.equals(image)) {
+            return;
+        }
         this.image = image;
+        if (image != null) {
+            imageFieldLock.writeLock().lock();
+            try {
+                prevImageAnchor = image.getCenter();
+                prevImageSize = image.getSize();
+            } finally {
+                imageFieldLock.writeLock().unlock();
+            }
+        }
+        needsRepaint = true;
     }
 
     public boolean isLookRight() {
-        return this.lookRight;
+        return lookRight;
     }
 
     public void setLookRight(boolean lookRight) {
@@ -405,16 +548,28 @@ implements Serializable {
     }
 
     public Rectangle getBounds() {
-        if (this.getImage() != null) {
-            int top = this.getAnchor().y - this.getImage().getCenter().y;
-            int left = this.getAnchor().x - this.getImage().getCenter().x;
-            return new Rectangle(left, top, this.getImage().getSize().width, this.getImage().getSize().height);
+        if (image != null) {
+            int top = anchor.y - image.getCenter().y;
+            int left = anchor.x - image.getCenter().x;
+            return new Rectangle(left, top, image.getSize().width, image.getSize().height);
         }
-        return this.getWindow().asComponent().getBounds();
+        Point imageAnchor;
+        Dimension imageSize;
+        imageFieldLock.readLock().lock();
+        try {
+            imageAnchor = prevImageAnchor;
+            imageSize = prevImageSize;
+        } finally {
+            imageFieldLock.readLock().unlock();
+        }
+        if (imageAnchor != null && imageSize != null) {
+            return new Rectangle(anchor.x - imageAnchor.x, anchor.y - imageAnchor.y, imageSize.width, imageSize.height);
+        }
+        return window.asComponent().getBounds();
     }
 
     public int getTime() {
-        return this.time;
+        return time;
     }
 
     private void setTime(int time) {
@@ -422,47 +577,48 @@ implements Serializable {
     }
 
     public Behavior getBehavior() {
-        return this.behavior;
+        return behavior;
     }
 
-    public void setBehavior(Behavior behavior) throws CantBeAliveException {
-        synchronized (this.engineLock()) {
+    public void setBehavior(final Behavior behavior) throws BehaviorExecutionException {
+        synchronized (engineLock()) {
             this.behavior = behavior;
-            this.behavior.init(this);
+            if (this.behavior != null) {
+                this.behavior.init(this);
+            }
         }
     }
 
-    /**
-     * The engine locks its list of mascots, then the behaviour it moves. A click or a command that changes a behaviour from another thread has to
-     * take them in the same order: starting a behaviour can ask for the list (how many are there?), and both would wait for each other forever (Neuro v3).
-     */
     public Object engineLock() {
         Runnable look = com.group_finity.mascot.neuro.Brain.locking;
-        if (look != null) look.run();
-        Object list = com.group_finity.mascot.neuro.Brain.engineList(this.manager);
-        return list != null ? list : this.hotspots;
+        if (look != null) {
+            look.run();
+        }
+        Object list = com.group_finity.mascot.neuro.Brain.engineList(manager);
+        return list != null ? list : hotspots;
     }
 
     public int getCount() {
-        return com.group_finity.mascot.neuro.Brain.engineCount(this.manager, this.imageSet);
+        return com.group_finity.mascot.neuro.Brain.engineCount(manager, imageSet);
     }
 
     public int getTotalCount() {
-        return com.group_finity.mascot.neuro.Brain.engineCount(this.manager, null);
+        return com.group_finity.mascot.neuro.Brain.engineCount(manager, null);
     }
 
     private boolean isAnimating() {
-        return this.animating && !this.paused && !com.group_finity.mascot.neuro.Hush.asleep();
+        return animating && !paused && !com.group_finity.mascot.neuro.Hush.asleep();
     }
 
-    /** False while its menu is open or it is paused (Neuro v3). */
     public boolean neuroAnimating() {
-        return this.isAnimating();
+        return isAnimating();
     }
 
-    /** Fades the mascot's window; 255 = normal (Neuro v3). */
     public void neuroAlpha(int alpha) {
-        try { com.group_finity.mascot.win.WindowAlpha.set(this.getWindow(), alpha); } catch (Throwable t) { }
+        try {
+            com.group_finity.mascot.win.WindowAlpha.set(getWindow(), alpha);
+        } catch (Throwable ignored) {
+        }
     }
 
     private void setAnimating(boolean animating) {
@@ -470,68 +626,115 @@ implements Serializable {
     }
 
     public TranslucentWindow getWindow() {
-        return this.window;
+        return window;
     }
 
     public MascotEnvironment getEnvironment() {
-        return this.environment;
+        return environment;
     }
 
-    public ArrayList<String> getAffordances() {
-        return this.affordances;
+    public List<String> getAffordances() {
+        return affordances;
     }
 
-    public ArrayList<Hotspot> getHotspots() {
-        return this.hotspots;
+    public ReadWriteLock getHotspotLock() {
+        return hotspotLock;
+    }
+
+    public List<Hotspot> getHotspots() {
+        return hotspots;
+    }
+
+    public void clearHotspots() {
+        if (hotspots.isEmpty()) {
+            return;
+        }
+        hotspots.clear();
+        if (Main.getInstance().getSettings().drawShimejiBounds) {
+            needsRepaint = true;
+        }
+        refreshCursor(false);
+    }
+
+    public void setHotspots(Collection<Hotspot> hotspots) {
+        if (this.hotspots.isEmpty() && hotspots.isEmpty() || this.hotspots.equals(hotspots)) {
+            return;
+        }
+        this.hotspots.clear();
+        this.hotspots.addAll(hotspots);
+        if (Main.getInstance().getSettings().drawShimejiBounds) {
+            needsRepaint = true;
+        }
     }
 
     public void setImageSet(String set) {
-        this.imageSet = set;
+        imageSet = set;
     }
 
     public String getImageSet() {
-        return this.imageSet;
+        return imageSet;
     }
 
     public String getSound() {
-        return this.sound;
+        return sound;
     }
 
     public void setSound(String name) {
-        this.sound = name;
+        sound = name;
     }
 
     public boolean isPaused() {
-        return this.paused;
+        return paused;
     }
 
     public void setPaused(boolean paused) {
+        if (this.paused == paused) {
+            return;
+        }
         this.paused = paused;
+        refreshCursor(cursor);
     }
 
     public boolean isDragging() {
-        return this.dragging;
+        return dragging;
     }
 
     public void setDragging(boolean isDragging) {
-        this.dragging = isDragging;
+        dragging = isDragging;
     }
 
     public boolean isHotspotClicked() {
-        return this.cursor != null;
+        return hotspotClicked;
+    }
+
+    public void setHotspotClicked(boolean hotspotClicked) {
+        this.hotspotClicked = hotspotClicked;
     }
 
     public Point getCursorPosition() {
-        return this.cursor;
+        return cursor;
     }
 
-    public void setCursorPosition(Point point) {
-        this.cursor = point;
-        if (point == null) {
-            this.refreshCursor(false);
+    public void setCursorPosition(final Point point) {
+        if (this.cursor == null && point == null) {
+            return;
+        }
+        cursor = point;
+        if (cursor == null) {
+            refreshCursor(false);
         } else {
-            this.refreshCursor(point);
+            refreshCursor(cursor);
         }
     }
-}
 
+    void markDirty() {
+        needsRepaint = true;
+    }
+
+    public Map<String, Object> getVariables() {
+        if (variables == null) {
+            variables = new LinkedHashMap<>();
+        }
+        return variables;
+    }
+}

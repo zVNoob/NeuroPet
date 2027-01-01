@@ -1,101 +1,168 @@
-/*
- * Rebuilt from the engine's Breed.class (same fields, methods and behaviour); Neuro v3 only adds the two calls to Clones.
- */
 package com.group_finity.mascot.action;
 
 import com.group_finity.mascot.Main;
 import com.group_finity.mascot.Mascot;
+import com.group_finity.mascot.NeuroExtras;
 import com.group_finity.mascot.animation.Animation;
-import com.group_finity.mascot.exception.BehaviorInstantiationException;
-import com.group_finity.mascot.exception.CantBeAliveException;
-import com.group_finity.mascot.exception.LostGroundException;
-import com.group_finity.mascot.exception.VariableException;
+import com.group_finity.mascot.behavior.BehaviorExecutionException;
+import com.group_finity.mascot.config.BehaviorInstantiationException;
 import com.group_finity.mascot.neuro.Clones;
+import com.group_finity.mascot.script.VariableException;
 import com.group_finity.mascot.script.VariableMap;
-import java.awt.Point;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.awt.*;
 import java.util.List;
 import java.util.ResourceBundle;
-import java.util.logging.Level;
-import java.util.logging.Logger;
 
-public class Breed
-extends Animate {
-    private static final Logger log = Logger.getLogger(Breed.class.getName());
-    public static final String PARAMETER_BORNX = "BornX";
-    private static final int DEFAULT_BORNX = 0;
-    public static final String PARAMETER_BORNY = "BornY";
-    private static final int DEFAULT_BORNY = 0;
-    public static final String PARAMETER_BORNBEHAVIOUR = "BornBehaviour";
-    private static final String DEFAULT_BORNBEHAVIOUR = "";
-    public static final String PARAMETER_BORNMASCOT = "BornMascot";
-    private static final String DEFAULT_BORNMASCOT = "";
-    public static final String PARAMETER_BORNTRANSIENT = "BornTransient";
-    private static final boolean DEFAULT_BORNTRANSIENT = false;
-    private double scaling;
+/**
+ * Multiplying action with NeuroPet {@link Clones} and busy-window guards.
+ */
+public class Breed extends Animate {
+    private static final Logger log = LoggerFactory.getLogger(Breed.class);
 
-    public Breed(ResourceBundle schema, List<Animation> animations, VariableMap context) {
-        super(schema, animations, context);
+    static class Delegate {
+        private static final String PARAMETER_BORNX = "BornX";
+        private static final int DEFAULT_BORNX = 0;
+
+        private static final String PARAMETER_BORNY = "BornY";
+        private static final int DEFAULT_BORNY = 0;
+
+        private static final String PARAMETER_BORNBEHAVIOR = "BornBehaviour";
+        private static final String DEFAULT_BORNBEHAVIOR = "";
+
+        private static final String PARAMETER_BORNMASCOT = "BornMascot";
+        private static final String DEFAULT_BORNMASCOT = "";
+
+        private static final String PARAMETER_BORNTRANSIENT = "BornTransient";
+        private static final boolean DEFAULT_BORNTRANSIENT = false;
+
+        private static final String PARAMETER_BORNINTERVAL = "BornInterval";
+        private static final int DEFAULT_BORNINTERVAL = 1;
+
+        private static final String PARAMETER_BORNCOUNT = "BornCount";
+        private static final int DEFAULT_BORNCOUNT = 1;
+
+        private final ActionBase action;
+        private double scaling;
+
+        Delegate(ActionBase action) {
+            this.action = action;
+        }
+
+        void initScaling() {
+            scaling = Main.getInstance().getSettings().scaling;
+        }
+
+        boolean isEnabled() throws VariableException {
+            return isBornTransient()
+                    ? Main.getInstance().getSettings().transients
+                    : Clones.mayBreed(action.getMascot());
+        }
+
+        boolean isIntervalFrame() throws VariableException {
+            return action.getTime() % getBornInterval() == 0;
+        }
+
+        boolean isPenultimateFrame() throws VariableException {
+            return action.getTime() == action.getAnimation().getDuration() - 1;
+        }
+
+        void breed() throws VariableException {
+            final Mascot mascot = action.getMascot();
+            String childType = Main.getInstance().getConfiguration(getBornMascot()) != null
+                    ? getBornMascot() : mascot.getImageSet();
+
+            for (int index = 0; index < getBornCount(); index++) {
+                final Mascot newMascot = new Mascot(childType);
+                log.info("Breed Mascot ({},{},{})", mascot, action, newMascot);
+
+                final Point anchor = mascot.getAnchor();
+                if (mascot.isLookRight()) {
+                    newMascot.getAnchor().setLocation(anchor.x - (int) Math.round(getBornX() * scaling),
+                            anchor.y + (int) Math.round(getBornY() * scaling));
+                } else {
+                    newMascot.getAnchor().setLocation(anchor.x + (int) Math.round(getBornX() * scaling),
+                            anchor.y + (int) Math.round(getBornY() * scaling));
+                }
+                newMascot.setLookRight(mascot.isLookRight());
+
+                try {
+                    newMascot.setBehavior(Main.getInstance().getConfiguration(childType).buildBehavior(getBornBehavior(), mascot));
+                    if (!isBornTransient()) {
+                        Clones.born(mascot, newMascot);
+                    }
+                    mascot.getManager().add(newMascot);
+                } catch (final BehaviorInstantiationException | BehaviorExecutionException e) {
+                    log.error("Failed to create mascot \"{}\" with behavior \"{}\"", newMascot, getBornBehavior(), e);
+                    Main.showError(Main.getInstance().getLanguageBundle().getString("FailedCreateNewShimejiErrorMessage"), e);
+                    newMascot.dispose();
+                }
+            }
+        }
+
+        void validateBornCount() throws VariableException {
+            if (getBornCount() < 1) {
+                throw new VariableException("BornCount must be positive");
+            }
+        }
+
+        void validateBornInterval() throws VariableException {
+            if (getBornInterval() < 1) {
+                throw new VariableException("BornInterval must be positive");
+            }
+        }
+
+        private int getBornX() throws VariableException {
+            return action.eval(action.getSchema().getString(PARAMETER_BORNX), Number.class, DEFAULT_BORNX).intValue();
+        }
+
+        private int getBornY() throws VariableException {
+            return action.eval(action.getSchema().getString(PARAMETER_BORNY), Number.class, DEFAULT_BORNY).intValue();
+        }
+
+        private String getBornBehavior() throws VariableException {
+            return action.eval(action.getSchema().getString(PARAMETER_BORNBEHAVIOR), String.class, DEFAULT_BORNBEHAVIOR);
+        }
+
+        private String getBornMascot() throws VariableException {
+            return action.eval(action.getSchema().getString(PARAMETER_BORNMASCOT), String.class, DEFAULT_BORNMASCOT);
+        }
+
+        private boolean isBornTransient() throws VariableException {
+            return action.eval(action.getSchema().getString(PARAMETER_BORNTRANSIENT), Boolean.class, DEFAULT_BORNTRANSIENT);
+        }
+
+        private int getBornInterval() throws VariableException {
+            return action.eval(action.getSchema().getString(PARAMETER_BORNINTERVAL), Number.class, DEFAULT_BORNINTERVAL).intValue();
+        }
+
+        private int getBornCount() throws VariableException {
+            return action.eval(action.getSchema().getString(PARAMETER_BORNCOUNT), Number.class, DEFAULT_BORNCOUNT).intValue();
+        }
+    }
+
+    private final Delegate delegate = new Delegate(this);
+
+    public Breed(final String name, final ResourceBundle schema, final List<Animation> animations,
+                 final VariableMap context) {
+        super(name, schema, animations, context);
     }
 
     @Override
-    public void init(Mascot mascot) throws VariableException {
+    public void init(final Mascot mascot) throws VariableException {
         super.init(mascot);
-        this.scaling = Double.parseDouble(Main.getInstance().getProperties().getProperty("Scaling", "1.0"));
-        com.group_finity.mascot.NeuroExtras.markBusy(mascot, this.getAnimation().getDuration() * 40L + 400L);     // Neuro v3: nobody hugs it out of the middle of splitting
+        delegate.initScaling();
+        delegate.validateBornCount();
+        NeuroExtras.markBusy(mascot, getAnimation().getDuration() * 40L + 400L);
     }
 
     @Override
     protected void tick() throws LostGroundException, VariableException {
         super.tick();
-        if (this.getTime() == this.getAnimation().getDuration() - 1) {
-            // Neuro v3: Clones.mayBreed() stands in for the plain "Breeding" switch (it also knows the temporary clones)
-            if (this.getBornTransient() ? Boolean.parseBoolean(Main.getInstance().getProperties().getProperty("Transients", "true")) : Clones.mayBreed(this.getMascot())) {
-                this.breed();
-            }
+        if (delegate.isPenultimateFrame() && delegate.isEnabled()) {
+            delegate.breed();
         }
-    }
-
-    private void breed() throws VariableException {
-        String childType = Main.getInstance().getConfiguration(this.getBornMascot()) != null ? this.getBornMascot() : this.getMascot().getImageSet();
-        Mascot mascot = new Mascot(childType);
-        log.log(Level.INFO, "Breed Mascot ({0},{1},{2})", new Object[]{this.getMascot(), this, mascot});
-        if (this.getMascot().isLookRight()) {
-            mascot.setAnchor(new Point(this.getMascot().getAnchor().x - (int)Math.round((double)this.getBornX() * this.scaling), this.getMascot().getAnchor().y + (int)Math.round((double)this.getBornY() * this.scaling)));
-        } else {
-            mascot.setAnchor(new Point(this.getMascot().getAnchor().x + (int)Math.round((double)this.getBornX() * this.scaling), this.getMascot().getAnchor().y + (int)Math.round((double)this.getBornY() * this.scaling)));
-        }
-        mascot.setLookRight(this.getMascot().isLookRight());
-        try {
-            mascot.setBehavior(Main.getInstance().getConfiguration(childType).buildBehavior(this.getBornBehaviour()));
-            if (!this.getBornTransient()) {
-                Clones.born(this.getMascot(), mascot);      // Neuro v3
-            }
-            this.getMascot().getManager().add(mascot);
-        }
-        catch (BehaviorInstantiationException | CantBeAliveException e) {
-            log.log(Level.SEVERE, "Fatal Exception", e);
-            Main.showError(Main.getInstance().getLanguageBundle().getString("FailedCreateNewShimejiErrorMessage") + "\n" + e.getMessage() + "\n" + Main.getInstance().getLanguageBundle().getString("SeeLogForDetails"));
-            mascot.dispose();
-        }
-    }
-
-    private int getBornX() throws VariableException {
-        return ((Number)this.eval(this.getSchema().getString(PARAMETER_BORNX), Number.class, DEFAULT_BORNX)).intValue();
-    }
-
-    private int getBornY() throws VariableException {
-        return ((Number)this.eval(this.getSchema().getString(PARAMETER_BORNY), Number.class, DEFAULT_BORNY)).intValue();
-    }
-
-    private String getBornBehaviour() throws VariableException {
-        return this.eval(this.getSchema().getString(PARAMETER_BORNBEHAVIOUR), String.class, DEFAULT_BORNBEHAVIOUR);
-    }
-
-    private String getBornMascot() throws VariableException {
-        return this.eval(this.getSchema().getString(PARAMETER_BORNMASCOT), String.class, DEFAULT_BORNMASCOT);
-    }
-
-    private boolean getBornTransient() throws VariableException {
-        return this.eval(this.getSchema().getString(PARAMETER_BORNTRANSIENT), Boolean.class, DEFAULT_BORNTRANSIENT);
     }
 }

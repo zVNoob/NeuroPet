@@ -1,386 +1,366 @@
-/*
- * Decompiled with CFR 0.152.
- */
 package com.group_finity.mascot.imagesetchooser;
 
+import com.group_finity.mascot.Localizable;
 import com.group_finity.mascot.Main;
-import com.group_finity.mascot.imagesetchooser.ImageSetChooserPanel;
-import com.group_finity.mascot.imagesetchooser.ShimejiList;
-import java.awt.Color;
-import java.awt.Cursor;
-import java.awt.Dimension;
-import java.awt.EventQueue;
-import java.awt.FlowLayout;
-import java.awt.Frame;
-import java.awt.event.ActionEvent;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
-import java.io.File;
-import java.io.FileOutputStream;
-import java.io.FilenameFilter;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
-import javax.swing.BoxLayout;
-import javax.swing.DefaultListSelectionModel;
-import javax.swing.GroupLayout;
-import javax.swing.JButton;
-import javax.swing.JDialog;
-import javax.swing.JFrame;
-import javax.swing.JLabel;
-import javax.swing.JList;
-import javax.swing.JPanel;
-import javax.swing.JScrollPane;
-import javax.swing.LayoutStyle;
+import com.group_finity.mascot.NeuroExtras;
+import com.group_finity.mascot.config.Configuration;
+import com.group_finity.mascot.config.ConfigurationException;
+import com.group_finity.mascot.config.Entry;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.w3c.dom.Document;
+import org.xml.sax.SAXException;
 
-public class ImageSetChooser
-extends JDialog {
-    private static final String configFile = "./conf/settings.properties";
-    private static final String topDir = "./img";
-    private final ArrayList<String> imageSets = new ArrayList();
-    private boolean closeProgram = true;
-    private boolean selectAllSets = false;
-    private JButton cancelButton;
-    private JLabel clearAllLabel;
-    private JLabel jLabel1;
-    private JList<ImageSetChooserPanel> jList1;
-    private JList<ImageSetChooserPanel> jList2;
-    private JPanel jPanel1;
-    private JPanel jPanel2;
-    private JPanel jPanel4;
-    private JScrollPane jScrollPane1;
-    private JLabel selectAllLabel;
-    private JLabel slashLabel;
-    private JButton useAllButton;
-    private JButton useSelectedButton;
+import javax.swing.*;
+import javax.xml.parsers.DocumentBuilder;
+import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.parsers.ParserConfigurationException;
+import java.awt.*;
+import java.awt.event.ActionEvent;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.DirectoryStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.ResourceBundle;
+
+/**
+ * Chooser used to select the Shimeji image sets in use.
+ * Filters out NeuroPet form-only sets and non-shimeji directories under {@code img/}.
+ *
+ * @author Shimeji-ee Group
+ * @since 1.0.2
+ */
+public class ImageSetChooser extends JDialog implements Localizable {
+    private static final Logger log = LoggerFactory.getLogger(ImageSetChooser.class);
+
+    private static final ImageSetPanel[] EMPTY_PANEL_ARRAY = new ImageSetPanel[0];
+
+    private final List<String> imageSets = new ArrayList<>();
+    private boolean selectionConfirmed = false;
 
     public ImageSetChooser(Frame owner, boolean modal) {
         super(owner, modal);
-        this.initComponents();
-        this.setLocationRelativeTo(null);
-        ArrayList<String> activeImageSets = this.readConfigFile();
-        ArrayList<ImageSetChooserPanel> data1 = new ArrayList<ImageSetChooserPanel>();
-        ArrayList<ImageSetChooserPanel> data2 = new ArrayList<ImageSetChooserPanel>();
-        ArrayList<Integer> si1 = new ArrayList<Integer>();
-        ArrayList<Integer> si2 = new ArrayList<Integer>();
-        FilenameFilter fileFilter = (dir, name) -> {
-            if (name.equalsIgnoreCase("unused") || name.startsWith(".")) {
+        initComponents();
+        localize(Main.getInstance().getLanguageBundle());
+
+        List<String> activeImageSets = new ArrayList<>(Main.getInstance().getSettings().activeImageSets);
+        boolean selectAllSets = activeImageSets.isEmpty();
+
+        List<ImageSetPanel> listData = new ArrayList<>();
+        Collection<Integer> selectedIndices = new ArrayList<>();
+
+        DirectoryStream.Filter<Path> filter = entry -> {
+            String fileName = entry.getFileName().toString();
+            if (fileName.equalsIgnoreCase("unused") || fileName.startsWith(".")) {
                 return false;
             }
-            if (com.group_finity.mascot.NeuroExtras.isFormSet(name) || !new File(dir + "/" + name + "/conf/actions.xml").exists() || !new File(dir + "/" + name + "/conf/behaviors.xml").exists()) {
+            if (!Files.isDirectory(entry)) {
                 return false;
             }
-            return new File(dir + "/" + name).isDirectory();
+            return !NeuroExtras.isFormSet(fileName) && NeuroExtras.isUsableSet(fileName);
         };
-        File dir2 = new File(topDir);
-        String[] children = dir2.list(fileFilter);
-        boolean onList1 = true;
-        int row = 0;
-        if (children != null) {
-            for (String imageSet : children) {
-                String imageFile = "./img/" + imageSet + "/shime1.png";
-                String filePath = "./conf/";
-                String actionsFile = filePath + "actions.xml";
-                if (new File(filePath + "\u52d5\u4f5c.xml").exists()) {
-                    actionsFile = filePath + "\u52d5\u4f5c.xml";
+        try (DirectoryStream<Path> imageSetDirs = Files.newDirectoryStream(Main.IMAGE_DIRECTORY, filter)) {
+            int index = 0;
+            for (Path imageSetDir : imageSetDirs) {
+                String imageSet = imageSetDir.getFileName().toString();
+
+                Path actionsFile;
+                Path behaviorsFile;
+                try {
+                    actionsFile = Main.getActionsFilePath(imageSet);
+                    behaviorsFile = Main.getBehaviorsFilePath(imageSet);
+                } catch (IOException ex) {
+                    continue;
                 }
-                if (new File((filePath = "./conf/" + imageSet + "/") + "actions.xml").exists()) {
-                    actionsFile = filePath + "actions.xml";
-                }
-                if (new File(filePath + "\u52d5\u4f5c.xml").exists()) {
-                    actionsFile = filePath + "\u52d5\u4f5c.xml";
-                }
-                if (new File(filePath + "\u00d5\u00ef\u00f2\u00f5\u00a2\u00a3.xml").exists()) {
-                    actionsFile = filePath + "\u00d5\u00ef\u00f2\u00f5\u00a2\u00a3.xml";
-                }
-                if (new File(filePath + "\u00a6-\u00ba@.xml").exists()) {
-                    actionsFile = filePath + "\u00a6-\u00ba@.xml";
-                }
-                if (new File(filePath + "\u00f4\u00ab\u00ec\u00fd.xml").exists()) {
-                    actionsFile = filePath + "\u00f4\u00ab\u00ec\u00fd.xml";
-                }
-                if (new File(filePath + "one.xml").exists()) {
-                    actionsFile = filePath + "one.xml";
-                }
-                if (new File(filePath + "1.xml").exists()) {
-                    actionsFile = filePath + "1.xml";
-                }
-                if (new File((filePath = "./img/" + imageSet + "/conf/") + "actions.xml").exists()) {
-                    actionsFile = filePath + "actions.xml";
-                }
-                if (new File(filePath + "\u52d5\u4f5c.xml").exists()) {
-                    actionsFile = filePath + "\u52d5\u4f5c.xml";
-                }
-                if (new File(filePath + "\u00d5\u00ef\u00f2\u00f5\u00a2\u00a3.xml").exists()) {
-                    actionsFile = filePath + "\u00d5\u00ef\u00f2\u00f5\u00a2\u00a3.xml";
-                }
-                if (new File(filePath + "\u00a6-\u00ba@.xml").exists()) {
-                    actionsFile = filePath + "\u00a6-\u00ba@.xml";
-                }
-                if (new File(filePath + "\u00f4\u00ab\u00ec\u00fd.xml").exists()) {
-                    actionsFile = filePath + "\u00f4\u00ab\u00ec\u00fd.xml";
-                }
-                if (new File(filePath + "one.xml").exists()) {
-                    actionsFile = filePath + "one.xml";
-                }
-                if (new File(filePath + "1.xml").exists()) {
-                    actionsFile = filePath + "1.xml";
-                }
-                filePath = "./conf/";
-                String behaviorsFile = filePath + "behaviors.xml";
-                if (new File(filePath + "\u884c\u52d5.xml").exists()) {
-                    behaviorsFile = filePath + "\u884c\u52d5.xml";
-                }
-                if (new File((filePath = "./conf/" + imageSet + "/") + "behaviors.xml").exists()) {
-                    behaviorsFile = filePath + "behaviors.xml";
-                }
-                if (new File(filePath + "behavior.xml").exists()) {
-                    behaviorsFile = filePath + "behavior.xml";
-                }
-                if (new File(filePath + "\u884c\u52d5.xml").exists()) {
-                    behaviorsFile = filePath + "\u884c\u52d5.xml";
-                }
-                if (new File(filePath + "\u00de\u00ed\u00ee\u00d5\u00ef\u00f2.xml").exists()) {
-                    behaviorsFile = filePath + "\u00de\u00ed\u00ee\u00d5\u00ef\u00f2.xml";
-                }
-                if (new File(filePath + "\u00aa\u00b5\u00a6-.xml").exists()) {
-                    behaviorsFile = filePath + "\u00aa\u00b5\u00a6-.xml";
-                }
-                if (new File(filePath + "\u00ecs\u00f4\u00ab.xml").exists()) {
-                    behaviorsFile = filePath + "\u00ecs\u00f4\u00ab.xml";
-                }
-                if (new File(filePath + "two.xml").exists()) {
-                    behaviorsFile = filePath + "two.xml";
-                }
-                if (new File(filePath + "2.xml").exists()) {
-                    behaviorsFile = filePath + "2.xml";
-                }
-                if (new File((filePath = "./img/" + imageSet + "/conf/") + "behaviors.xml").exists()) {
-                    behaviorsFile = filePath + "behaviors.xml";
-                }
-                if (new File(filePath + "behavior.xml").exists()) {
-                    behaviorsFile = filePath + "behavior.xml";
-                }
-                if (new File(filePath + "\u884c\u52d5.xml").exists()) {
-                    behaviorsFile = filePath + "\u884c\u52d5.xml";
-                }
-                if (new File(filePath + "\u00de\u00ed\u00ee\u00d5\u00ef\u00f2.xml").exists()) {
-                    behaviorsFile = filePath + "\u00de\u00ed\u00ee\u00d5\u00ef\u00f2.xml";
-                }
-                if (new File(filePath + "\u00aa\u00b5\u00a6-.xml").exists()) {
-                    behaviorsFile = filePath + "\u00aa\u00b5\u00a6-.xml";
-                }
-                if (new File(filePath + "\u00ecs\u00f4\u00ab.xml").exists()) {
-                    behaviorsFile = filePath + "\u00ecs\u00f4\u00ab.xml";
-                }
-                if (new File(filePath + "two.xml").exists()) {
-                    behaviorsFile = filePath + "two.xml";
-                }
-                if (new File(filePath + "2.xml").exists()) {
-                    behaviorsFile = filePath + "2.xml";
-                }
-                if (onList1) {
-                    onList1 = false;
-                    data1.add(new ImageSetChooserPanel(imageSet, actionsFile, behaviorsFile, imageFile));
-                    if (activeImageSets.contains(imageSet) || this.selectAllSets) {
-                        si1.add(row);
+
+                Path imageFile;
+                String title;
+                try {
+                    Path infoFile = Main.getInfoFilePath(imageSet);
+
+                    DocumentBuilderFactory builderFactory = DocumentBuilderFactory.newInstance();
+                    builderFactory.setIgnoringComments(true);
+                    DocumentBuilder builder = builderFactory.newDocumentBuilder();
+
+                    final Document infoDocument;
+                    try (InputStream input = Files.newInputStream(infoFile)) {
+                        infoDocument = builder.parse(input);
                     }
-                } else {
-                    onList1 = true;
-                    data2.add(new ImageSetChooserPanel(imageSet, actionsFile, behaviorsFile, imageFile));
-                    if (activeImageSets.contains(imageSet) || this.selectAllSets) {
-                        si2.add(row);
-                    }
-                    ++row;
+
+                    Configuration configuration = new Configuration();
+                    configuration.load(new Entry(infoDocument.getDocumentElement()), imageSet, true);
+
+                    title = configuration.getDisplayName() != null ? configuration.getDisplayName() : imageSet;
+                    imageFile = configuration.getPreviewImagePath() != null
+                            ? imageSetDir.resolve(configuration.getPreviewImagePath())
+                            : imageSetDir.resolve("shime1.png");
+                } catch (IOException | ParserConfigurationException | SAXException | ConfigurationException |
+                         RuntimeException ex) {
+                    imageFile = imageSetDir.resolve("shime1.png");
+                    title = imageSet;
                 }
-                this.imageSets.add(imageSet);
+
+                listData.add(new ImageSetPanel(imageSet, actionsFile.toString(),
+                        behaviorsFile.toString(), imageFile, title));
+                if (activeImageSets.contains(imageSet) || selectAllSets) {
+                    selectedIndices.add(index);
+                }
+                imageSets.add(imageSet);
+                index++;
             }
+        } catch (IOException e) {
+            log.error("Failed to read image sets", e);
         }
-        this.setUpList1();
-        this.jList1.setListData((ImageSetChooserPanel[])data1.toArray(new ImageSetChooserPanel[0]));
-        this.jList1.setSelectedIndices(this.convertIntegers(si1));
-        this.setUpList2();
-        this.jList2.setListData((ImageSetChooserPanel[])data2.toArray(new ImageSetChooserPanel[0]));
-        this.jList2.setSelectedIndices(this.convertIntegers(si2));
+
+        lstImageSets.setListData(listData.toArray(EMPTY_PANEL_ARRAY));
+        lstImageSets.setSelectedIndices(convertIntegers(selectedIndices));
+
+        int numRows = listData.size() % 2 == 0 ? listData.size() / 2 : (listData.size() + 1) / 2;
+        lstImageSets.setVisibleRowCount(Math.min(Math.max(1, numRows), lstImageSets.getVisibleRowCount()));
     }
 
-    public ArrayList<String> display() {
-        this.setTitle(Main.getInstance().getLanguageBundle().getString("ShimejiImageSetChooser"));
-        this.jLabel1.setText(Main.getInstance().getLanguageBundle().getString("SelectImageSetsToUse"));
-        this.useSelectedButton.setText(Main.getInstance().getLanguageBundle().getString("UseSelected"));
-        this.useAllButton.setText(Main.getInstance().getLanguageBundle().getString("UseAll"));
-        this.cancelButton.setText(Main.getInstance().getLanguageBundle().getString("Cancel"));
-        this.clearAllLabel.setText(Main.getInstance().getLanguageBundle().getString("ClearAll"));
-        this.selectAllLabel.setText(Main.getInstance().getLanguageBundle().getString("SelectAll"));
-        this.setVisible(true);
-        if (this.closeProgram) {
-            return null;
-        }
-        return this.imageSets;
-    }
-
-    private ArrayList<String> readConfigFile() {
-        ArrayList<String> activeImageSets = new ArrayList<String>(Arrays.asList(Main.getInstance().getProperties().getProperty("ActiveShimeji", "").split("/")));
-        this.selectAllSets = activeImageSets.get(0).trim().isEmpty();
-        return activeImageSets;
-    }
-
-    private void updateConfigFile() {
-        try (FileOutputStream output = new FileOutputStream(configFile);){
-            Main.getInstance().getProperties().setProperty("ActiveShimeji", this.imageSets.toString().replace("[", "").replace("]", "").replace(", ", "/"));
-            Main.getInstance().getProperties().store(output, "Shimeji-ee Configuration Options");
-        }
-        catch (Exception exception) {
-            // empty catch block
-        }
-    }
-
-    private void initComponents() {
-        this.jScrollPane1 = new JScrollPane();
-        this.jPanel2 = new JPanel();
-        this.jList1 = new ShimejiList();
-        this.jList2 = new ShimejiList();
-        this.jLabel1 = new JLabel();
-        this.jPanel1 = new JPanel();
-        this.useSelectedButton = new JButton();
-        this.useAllButton = new JButton();
-        this.cancelButton = new JButton();
-        this.jPanel4 = new JPanel();
-        this.clearAllLabel = new JLabel();
-        this.slashLabel = new JLabel();
-        this.selectAllLabel = new JLabel();
-        this.setDefaultCloseOperation(2);
-        this.setTitle("Shimeji-ee Image Set Chooser");
-        this.setMinimumSize(new Dimension(670, 495));
-        this.jScrollPane1.setPreferredSize(new Dimension(518, 100));
-        GroupLayout jPanel2Layout = new GroupLayout(this.jPanel2);
-        this.jPanel2.setLayout(jPanel2Layout);
-        jPanel2Layout.setHorizontalGroup(jPanel2Layout.createParallelGroup(GroupLayout.Alignment.LEADING).addGroup(jPanel2Layout.createSequentialGroup().addComponent(this.jList1, -1, 298, Short.MAX_VALUE).addGap(0, 0, 0).addComponent(this.jList2, -1, 300, Short.MAX_VALUE)));
-        jPanel2Layout.setVerticalGroup(jPanel2Layout.createParallelGroup(GroupLayout.Alignment.LEADING).addComponent(this.jList2, -1, 376, Short.MAX_VALUE).addComponent(this.jList1, -1, 376, Short.MAX_VALUE));
-        this.jScrollPane1.setViewportView(this.jPanel2);
-        this.jLabel1.setText("Select Image Sets to Use:");
-        this.jPanel1.setLayout(new FlowLayout(1, 10, 5));
-        this.useSelectedButton.setText("Use Selected");
-        this.useSelectedButton.setMaximumSize(new Dimension(130, 26));
-        this.useSelectedButton.setPreferredSize(new Dimension(130, 26));
-        this.useSelectedButton.addActionListener(this::useSelectedButtonActionPerformed);
-        this.jPanel1.add(this.useSelectedButton);
-        this.useAllButton.setText("Use All");
-        this.useAllButton.setMaximumSize(new Dimension(95, 23));
-        this.useAllButton.setMinimumSize(new Dimension(95, 23));
-        this.useAllButton.setPreferredSize(new Dimension(130, 26));
-        this.useAllButton.addActionListener(this::useAllButtonActionPerformed);
-        this.jPanel1.add(this.useAllButton);
-        this.cancelButton.setText("Cancel");
-        this.cancelButton.setMaximumSize(new Dimension(95, 23));
-        this.cancelButton.setMinimumSize(new Dimension(95, 23));
-        this.cancelButton.setPreferredSize(new Dimension(130, 26));
-        this.cancelButton.addActionListener(this::cancelButtonActionPerformed);
-        this.jPanel1.add(this.cancelButton);
-        this.jPanel4.setLayout(new BoxLayout(this.jPanel4, 2));
-        this.clearAllLabel.setForeground(new Color(0, 0, 204));
-        this.clearAllLabel.setText("Clear All");
-        this.clearAllLabel.setCursor(new Cursor(12));
-        this.clearAllLabel.addMouseListener(new MouseAdapter(){
-
-            @Override
-            public void mouseClicked(MouseEvent e) {
-                ImageSetChooser.this.clearAllLabelMouseClicked(e);
-            }
-        });
-        this.jPanel4.add(this.clearAllLabel);
-        this.slashLabel.setText(" / ");
-        this.jPanel4.add(this.slashLabel);
-        this.selectAllLabel.setForeground(new Color(0, 0, 204));
-        this.selectAllLabel.setText("Select All");
-        this.selectAllLabel.setCursor(new Cursor(12));
-        this.selectAllLabel.addMouseListener(new MouseAdapter(){
-
-            @Override
-            public void mouseClicked(MouseEvent e) {
-                ImageSetChooser.this.selectAllLabelMouseClicked(e);
-            }
-        });
-        this.jPanel4.add(this.selectAllLabel);
-        GroupLayout layout = new GroupLayout(this.getContentPane());
-        this.getContentPane().setLayout(layout);
-        layout.setHorizontalGroup(layout.createParallelGroup(GroupLayout.Alignment.LEADING).addGroup(layout.createSequentialGroup().addContainerGap().addGroup(layout.createParallelGroup(GroupLayout.Alignment.LEADING).addComponent(this.jScrollPane1, GroupLayout.Alignment.TRAILING, -1, 600, Short.MAX_VALUE).addGroup(layout.createSequentialGroup().addComponent(this.jLabel1).addPreferredGap(LayoutStyle.ComponentPlacement.RELATED, 384, Short.MAX_VALUE).addComponent(this.jPanel4, -2, -1, -2)).addComponent(this.jPanel1, -1, 600, Short.MAX_VALUE)).addContainerGap()));
-        layout.setVerticalGroup(layout.createParallelGroup(GroupLayout.Alignment.LEADING).addGroup(layout.createSequentialGroup().addContainerGap().addGroup(layout.createParallelGroup(GroupLayout.Alignment.TRAILING).addComponent(this.jLabel1).addComponent(this.jPanel4, -2, -1, -2)).addPreferredGap(LayoutStyle.ComponentPlacement.RELATED).addComponent(this.jScrollPane1, -1, 378, Short.MAX_VALUE).addPreferredGap(LayoutStyle.ComponentPlacement.UNRELATED).addComponent(this.jPanel1, -2, -1, -2).addGap(11, 11, 11)));
-        this.pack();
-    }
-
-    private void clearAllLabelMouseClicked(MouseEvent evt) {
-        this.jList1.clearSelection();
-        this.jList2.clearSelection();
-    }
-
-    private void selectAllLabelMouseClicked(MouseEvent evt) {
-        this.jList1.setSelectionInterval(0, this.jList1.getModel().getSize() - 1);
-        this.jList2.setSelectionInterval(0, this.jList2.getModel().getSize() - 1);
-    }
-
-    private void useSelectedButtonActionPerformed(ActionEvent evt) {
-        this.imageSets.clear();
-        for (ImageSetChooserPanel obj : this.jList1.getSelectedValuesList()) {
-            if (obj == null) continue;
-            this.imageSets.add(obj.getImageSetName());
-        }
-        for (ImageSetChooserPanel obj : this.jList2.getSelectedValuesList()) {
-            if (obj == null) continue;
-            this.imageSets.add(obj.getImageSetName());
-        }
-        this.updateConfigFile();
-        this.closeProgram = false;
-        this.dispose();
-    }
-
-    private void useAllButtonActionPerformed(ActionEvent evt) {
-        this.updateConfigFile();
-        this.closeProgram = false;
-        this.dispose();
-    }
-
-    private void cancelButtonActionPerformed(ActionEvent evt) {
-        this.dispose();
-    }
-
-    private int[] convertIntegers(List<Integer> integers) {
+    private int[] convertIntegers(Collection<Integer> integers) {
         return integers.stream().mapToInt(Integer::intValue).toArray();
     }
 
-    private void setUpList1() {
-        this.jList1.setSelectionModel(new DefaultListSelectionModel(){
-
-            @Override
-            public void setSelectionInterval(int index0, int index1) {
-                if (this.isSelectedIndex(index0)) {
-                    this.removeSelectionInterval(index0, index1);
-                } else {
-                    this.addSelectionInterval(index0, index1);
-                }
-            }
-        });
+    @Override
+    public void localize(ResourceBundle languageBundle) {
+        setTitle(languageBundle.getString("ShimejiImageSetChooser"));
+        jLabel1.setText(languageBundle.getString("SelectImageSetsToUse"));
+        useSelectedButton.setText(languageBundle.getString("UseSelected"));
+        useAllButton.setText(languageBundle.getString("UseAll"));
+        cancelButton.setText(languageBundle.getString("Cancel"));
+        clearAllButton.setText(languageBundle.getString("ClearAll"));
+        selectAllButton.setText(languageBundle.getString("SelectAll"));
     }
 
-    private void setUpList2() {
-        this.jList2.setSelectionModel(new DefaultListSelectionModel(){
-
-            @Override
-            public void setSelectionInterval(int index0, int index1) {
-                if (this.isSelectedIndex(index0)) {
-                    this.removeSelectionInterval(index0, index1);
-                } else {
-                    this.addSelectionInterval(index0, index1);
-                }
-            }
-        });
+    public List<String> display() {
+        selectionConfirmed = false;
+        setLocationRelativeTo(null);
+        setVisible(true);
+        if (selectionConfirmed) {
+            return imageSets;
+        }
+        return null;
     }
 
-    public static void main(String[] args) {
+    private void initComponents() {
+        jLabel1 = new javax.swing.JLabel();
+        jScrollPane1 = new javax.swing.JScrollPane();
+        pnlList = new javax.swing.JPanel();
+        lstImageSets = new javax.swing.JList<>();
+        pnlFooter = new javax.swing.JPanel();
+        useSelectedButton = new javax.swing.JButton();
+        useAllButton = new javax.swing.JButton();
+        cancelButton = new javax.swing.JButton();
+        pnlLabels = new javax.swing.JPanel();
+        clearAllButton = new javax.swing.JButton();
+        slashLabel = new javax.swing.JLabel();
+        selectAllButton = new javax.swing.JButton();
+
+        setDefaultCloseOperation(javax.swing.WindowConstants.DISPOSE_ON_CLOSE);
+        setTitle("Shimeji-ee Image Set Chooser");
+        setMinimumSize(getPreferredSize());
+
+        jLabel1.setText("Select Image Sets to Use:");
+        jScrollPane1.getVerticalScrollBar().setUnitIncrement(9);
+
+        lstImageSets.setCellRenderer(new CustomListCellRenderer());
+        lstImageSets.setLayoutOrientation(javax.swing.JList.HORIZONTAL_WRAP);
+        lstImageSets.setSelectionModel(new CustomListSelectionModel());
+
+        javax.swing.GroupLayout pnlListLayout = new javax.swing.GroupLayout(pnlList);
+        pnlList.setLayout(pnlListLayout);
+        pnlListLayout.setHorizontalGroup(
+                pnlListLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                        .addComponent(lstImageSets, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
+        );
+        pnlListLayout.setVerticalGroup(
+                pnlListLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                        .addComponent(lstImageSets, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
+        );
+
+        jScrollPane1.setViewportView(pnlList);
+
+        pnlFooter.setLayout(new java.awt.FlowLayout(java.awt.FlowLayout.CENTER, 10, 5));
+
+        useSelectedButton.setText("Use Selected");
+        useSelectedButton.setMaximumSize(new java.awt.Dimension(130, 26));
+        useSelectedButton.setPreferredSize(new java.awt.Dimension(130, 26));
+        useSelectedButton.addActionListener(this::useSelectedButtonActionPerformed);
+        pnlFooter.add(useSelectedButton);
+
+        useAllButton.setText("Use All");
+        useAllButton.setMaximumSize(new java.awt.Dimension(95, 23));
+        useAllButton.setMinimumSize(new java.awt.Dimension(95, 23));
+        useAllButton.setPreferredSize(new java.awt.Dimension(130, 26));
+        useAllButton.addActionListener(this::useAllButtonActionPerformed);
+        pnlFooter.add(useAllButton);
+
+        cancelButton.setText("Cancel");
+        cancelButton.setMaximumSize(new java.awt.Dimension(95, 23));
+        cancelButton.setMinimumSize(new java.awt.Dimension(95, 23));
+        cancelButton.setPreferredSize(new java.awt.Dimension(130, 26));
+        cancelButton.addActionListener(this::cancelButtonActionPerformed);
+        pnlFooter.add(cancelButton);
+
+        pnlLabels.setLayout(new javax.swing.BoxLayout(pnlLabels, javax.swing.BoxLayout.LINE_AXIS));
+
+        clearAllButton.setFont(clearAllButton.getFont().deriveFont(clearAllButton.getFont().getStyle() | java.awt.Font.BOLD));
+        clearAllButton.setForeground(javax.swing.UIManager.getDefaults().getColor("Button.default.focusColor"));
+        clearAllButton.setText("Clear All");
+        clearAllButton.setBorder(null);
+        clearAllButton.setBorderPainted(false);
+        clearAllButton.setContentAreaFilled(false);
+        clearAllButton.setCursor(new java.awt.Cursor(java.awt.Cursor.HAND_CURSOR));
+        clearAllButton.addActionListener(this::clearAllButtonActionPerformed);
+        pnlLabels.add(clearAllButton);
+
+        slashLabel.setText(" / ");
+        pnlLabels.add(slashLabel);
+
+        selectAllButton.setFont(selectAllButton.getFont().deriveFont(selectAllButton.getFont().getStyle() | java.awt.Font.BOLD));
+        selectAllButton.setForeground(javax.swing.UIManager.getDefaults().getColor("Button.default.focusColor"));
+        selectAllButton.setText("Select All");
+        selectAllButton.setBorder(null);
+        selectAllButton.setBorderPainted(false);
+        selectAllButton.setContentAreaFilled(false);
+        selectAllButton.setCursor(new java.awt.Cursor(java.awt.Cursor.HAND_CURSOR));
+        selectAllButton.addActionListener(this::selectAllButtonActionPerformed);
+        pnlLabels.add(selectAllButton);
+
+        javax.swing.GroupLayout layout = new javax.swing.GroupLayout(getContentPane());
+        getContentPane().setLayout(layout);
+        layout.setHorizontalGroup(
+                layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                        .addGroup(layout.createSequentialGroup()
+                                .addContainerGap()
+                                .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                                        .addComponent(jScrollPane1, javax.swing.GroupLayout.DEFAULT_SIZE, 610, Short.MAX_VALUE)
+                                        .addComponent(pnlFooter, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
+                                        .addGroup(layout.createSequentialGroup()
+                                                .addComponent(jLabel1)
+                                                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
+                                                .addComponent(pnlLabels, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)))
+                                .addContainerGap())
+        );
+        layout.setVerticalGroup(
+                layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                        .addGroup(layout.createSequentialGroup()
+                                .addContainerGap()
+                                .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.TRAILING)
+                                        .addComponent(jLabel1)
+                                        .addComponent(pnlLabels, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE))
+                                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+                                .addComponent(jScrollPane1, javax.swing.GroupLayout.DEFAULT_SIZE, 378, Short.MAX_VALUE)
+                                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+                                .addComponent(pnlFooter, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+                                .addContainerGap())
+        );
+
+        pack();
+    }
+
+    private void clearAllButtonActionPerformed(java.awt.event.ActionEvent evt) {
+        lstImageSets.clearSelection();
+    }
+
+    private void selectAllButtonActionPerformed(java.awt.event.ActionEvent evt) {
+        lstImageSets.addSelectionInterval(0, lstImageSets.getModel().getSize() - 1);
+    }
+
+    private void useSelectedButtonActionPerformed(ActionEvent evt) {
+        imageSets.clear();
+
+        List<ImageSetPanel> selectedValues = lstImageSets.getSelectedValuesList();
+        if (!selectedValues.isEmpty()) {
+            for (ImageSetPanel obj : selectedValues) {
+                if (obj != null) {
+                    imageSets.add(obj.getImageSetName());
+                }
+            }
+        }
+
+        Main.getInstance().getSettings().activeImageSets = new ArrayList<>(imageSets);
+        Main.getInstance().getProperties().setProperty("ActiveShimeji", String.join("/", imageSets));
+        Main.getInstance().updateConfigFile();
+        selectionConfirmed = true;
+        dispose();
+    }
+
+    private void useAllButtonActionPerformed(ActionEvent evt) {
+        Main.getInstance().getSettings().activeImageSets = new ArrayList<>(imageSets);
+        Main.getInstance().getProperties().setProperty("ActiveShimeji", String.join("/", imageSets));
+        Main.getInstance().updateConfigFile();
+        selectionConfirmed = true;
+        dispose();
+    }
+
+    private void cancelButtonActionPerformed(ActionEvent evt) {
+        dispose();
+    }
+
+    static class CustomListSelectionModel extends DefaultListSelectionModel {
+        private int i0 = -1;
+        private int i1 = -1;
+
+        @Override
+        public void setSelectionInterval(int index0, int index1) {
+            if (i0 == index0 && i1 == index1) {
+                if (getValueIsAdjusting()) {
+                    setValueIsAdjusting(false);
+                    setSelection(index0, index1);
+                }
+            } else {
+                i0 = index0;
+                i1 = index1;
+                setValueIsAdjusting(false);
+                setSelection(index0, index1);
+            }
+        }
+
+        private void setSelection(int index0, int index1) {
+            if (isSelectedIndex(index0)) {
+                removeSelectionInterval(index0, index1);
+            } else {
+                addSelectionInterval(index0, index1);
+            }
+        }
+    }
+
+    static class CustomListCellRenderer extends DefaultListCellRenderer {
+        @Override
+        public Component getListCellRendererComponent(JList<?> list, Object value,
+                                                      int index, boolean isSelected, boolean cellHasFocus) {
+            if (value instanceof ImageSetPanel component) {
+                component.setSelected(isSelected);
+                return component;
+            }
+            return super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
+        }
+    }
+
+    static void main() {
         EventQueue.invokeLater(() -> {
-            new ImageSetChooser((Frame)new JFrame(), true).display();
+            new ImageSetChooser(new JFrame(), true).display();
             System.exit(0);
         });
     }
-}
 
+    private javax.swing.JButton cancelButton;
+    private javax.swing.JButton clearAllButton;
+    private javax.swing.JLabel jLabel1;
+    private javax.swing.JScrollPane jScrollPane1;
+    private javax.swing.JList<ImageSetPanel> lstImageSets;
+    private javax.swing.JPanel pnlFooter;
+    private javax.swing.JPanel pnlLabels;
+    private javax.swing.JPanel pnlList;
+    private javax.swing.JButton selectAllButton;
+    private javax.swing.JLabel slashLabel;
+    private javax.swing.JButton useAllButton;
+    private javax.swing.JButton useSelectedButton;
+}

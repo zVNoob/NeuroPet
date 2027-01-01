@@ -3,8 +3,8 @@ package com.group_finity.mascot.action;
 import com.group_finity.mascot.Mascot;
 import com.group_finity.mascot.animation.Animation;
 import com.group_finity.mascot.environment.Border;
-import com.group_finity.mascot.exception.LostGroundException;
-import com.group_finity.mascot.exception.VariableException;
+import com.group_finity.mascot.action.LostGroundException;
+import com.group_finity.mascot.script.VariableException;
 import com.group_finity.mascot.neuro.Frames;
 import com.group_finity.mascot.neuro.HeadSeat;
 import com.group_finity.mascot.script.VariableMap;
@@ -16,7 +16,7 @@ public class Carry extends BorderedAction {
     private int step, out;
     private boolean over;
 
-    public Carry(ResourceBundle schema, List<Animation> animations, VariableMap context) { super(schema, animations, context); }
+    public Carry(String name, ResourceBundle schema, List<Animation> animations, VariableMap context) { super(name, schema, animations, context); }
 
     @Override public void init(Mascot mascot) throws VariableException { super.init(mascot); step = 0; out = -1; over = false; }
 
@@ -40,7 +40,7 @@ public class Carry extends BorderedAction {
             if (!Frames.on()) i -= i % (P / 2);
             at = in + i;
         }
-        a.next(m, Math.min(at, a.getDuration() - 1));
+        a.apply(m, Math.min(at, a.getDuration() - 1));
     }
 
     @Override public boolean hasNext() throws VariableException { return !over && super.hasNext(); }

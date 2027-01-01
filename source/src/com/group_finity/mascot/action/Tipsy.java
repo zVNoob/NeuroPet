@@ -3,8 +3,8 @@ package com.group_finity.mascot.action;
 import com.group_finity.mascot.Mascot;
 import com.group_finity.mascot.animation.Animation;
 import com.group_finity.mascot.environment.Border;
-import com.group_finity.mascot.exception.LostGroundException;
-import com.group_finity.mascot.exception.VariableException;
+import com.group_finity.mascot.action.LostGroundException;
+import com.group_finity.mascot.script.VariableException;
 import com.group_finity.mascot.neuro.Props;
 import com.group_finity.mascot.script.VariableMap;
 import java.awt.Point;
@@ -17,7 +17,7 @@ public class Tipsy extends BorderedAction {
     private double rest;
     private boolean over;
 
-    public Tipsy(ResourceBundle schema, List<Animation> animations, VariableMap context) { super(schema, animations, context); }
+    public Tipsy(String name, ResourceBundle schema, List<Animation> animations, VariableMap context) { super(name, schema, animations, context); }
 
     @Override public void init(Mascot mascot) throws VariableException { super.init(mascot); step = 0; hic = -1; wait = 50; stay = 0; rest = 0; over = false; }
 
@@ -30,11 +30,11 @@ public class Tipsy extends BorderedAction {
         if (a == null) { over = true; return; }
         int ring = this.eval("Ring", Number.class, 1).intValue(), n = this.eval("Hic", Number.class, 0).intValue();
         if (hic >= 0) {
-            a.next(m, ring + hic);
+            a.apply(m, ring + hic);
             if (++hic >= n) { hic = -1; wait = 70 + (int) (Math.random() * 110); step = 0; if (Math.random() < 0.45) m.setLookRight(!m.isLookRight()); }
             return;
         }
-        a.next(m, step % ring);
+        a.apply(m, step % ring);
         step++;
         if (step % ring == 0 || step % ring == ring / 2) {                          // upright: here it can change without a jump
             if (!Props.tipsy(m)) { over = true; return; }

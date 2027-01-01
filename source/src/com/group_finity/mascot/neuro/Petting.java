@@ -90,11 +90,13 @@ public final class Petting {
                 Field f = ImagePairs.class.getDeclaredField("imagePairs");
                 f.setAccessible(true);
                 for (Map.Entry<?, ?> e : ((Map<?, ?>) f.get(null)).entrySet()) {
-                    String k = (String) e.getKey();                                         // "/Neuron/shime1.png", with a second name behind it when there is an own picture for the other side
+                    if (!(e.getKey() instanceof ImagePairs.ImageKey ik)) continue;
+                    String k = ik.path().replace('\\', '/');
+                    if (k.startsWith("/")) k = k.substring(1);
                     int end = k.toLowerCase(java.util.Locale.ROOT).indexOf(".png");
-                    if (end < 1) continue;
+                    if (end <= 0) continue;
                     ImagePair p = (ImagePair) e.getValue();
-                    for (boolean right : new boolean[]{false, true}) { MascotImage one = p.loaded(right); if (one != null) names.put(one, k.substring(1, end)); }      // the one looked for is in memory: she shows it
+                    for (boolean right : new boolean[]{false, true}) { MascotImage one = p.loaded(right); if (one != null) names.put(one, k.substring(0, end)); }
                 }
             } catch (Throwable t) { log.log(Level.WARNING, "pictures", t); }
             n = names.get(i);

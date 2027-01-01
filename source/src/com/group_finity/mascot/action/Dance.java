@@ -3,8 +3,8 @@ package com.group_finity.mascot.action;
 import com.group_finity.mascot.Mascot;
 import com.group_finity.mascot.animation.Animation;
 import com.group_finity.mascot.environment.Border;
-import com.group_finity.mascot.exception.LostGroundException;
-import com.group_finity.mascot.exception.VariableException;
+import com.group_finity.mascot.action.LostGroundException;
+import com.group_finity.mascot.script.VariableException;
 import com.group_finity.mascot.neuro.Frames;
 import com.group_finity.mascot.neuro.Music;
 import com.group_finity.mascot.script.VariableMap;
@@ -33,7 +33,7 @@ public class Dance extends BorderedAction {
     private String[] home;
     private boolean over;
 
-    public Dance(ResourceBundle schema, List<Animation> animations, VariableMap context) { super(schema, animations, context); }
+    public Dance(String name, ResourceBundle schema, List<Animation> animations, VariableMap context) { super(name, schema, animations, context); }
 
     public static void beats(Mascot m, int beats) { wanted.put(m, Math.max(4, beats)); stop = Double.MAX_VALUE; }
     public static void stop() { stop = Music.beats(); }
@@ -84,7 +84,7 @@ public class Dance extends BorderedAction {
             at = in + (int) (((k % n) + n) % n);
         }
         if (!Frames.on()) at -= at % (beat / 2);                                                // without pictures in between: two for a beat
-        a.next(this.getMascot(), at);
+        a.apply(this.getMascot(), at);
     }
 
     @Override public boolean hasNext() throws VariableException { return !over && super.hasNext(); }

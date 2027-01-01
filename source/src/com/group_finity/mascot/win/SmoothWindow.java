@@ -1,8 +1,8 @@
 package com.group_finity.mascot.win;
 
 import com.group_finity.mascot.NeuroExtras;
-import com.group_finity.mascot.image.TranslucentWindow;
-import com.group_finity.mascot.win.jna.User32;
+import com.group_finity.mascot.platform.TranslucentWindow;
+import com.group_finity.mascot.platform.win.WindowsTranslucentWindow;
 import com.sun.jna.Memory;
 import com.sun.jna.Native;
 import com.sun.jna.Pointer;
@@ -16,6 +16,9 @@ import java.awt.Component;
  */
 public final class SmoothWindow {
     private interface Usr extends StdCallLibrary {
+        int IsWindow(Pointer window);
+        int GetWindowLongW(Pointer window, int index);
+        int SetWindowLongW(Pointer window, int index, int value);
         int UpdateLayeredWindow(Pointer window, Pointer screen, Pointer place, Pointer size, Pointer source, Pointer from, int key, Pointer blend, int flags);
     }
     private interface Gdi extends StdCallLibrary {
@@ -43,7 +46,7 @@ public final class SmoothWindow {
     private boolean closed, ghost;
 
     /** Never takes a click, is no window one can switch to. */
-    public void ghost() { ghost = true; User32.INSTANCE.SetWindowLongW(hwnd, -20, User32.INSTANCE.GetWindowLongW(hwnd, -20) | 0x80000 | 0x20 | 0x80 | 0x8000000); }
+    public void ghost() { ghost = true; Lib.usr.SetWindowLongW(hwnd, -20, Lib.usr.GetWindowLongW(hwnd, -20) | 0x80000 | 0x20 | 0x80 | 0x8000000); }
     public Pointer handle() { return hwnd; }
 
     private SmoothWindow(WindowsTranslucentWindow win, Pointer hwnd) { this.win = win; this.hwnd = hwnd; }
@@ -54,9 +57,9 @@ public final class SmoothWindow {
         WindowsTranslucentWindow t = (WindowsTranslucentWindow) window;
         if (!t.isDisplayable()) t.addNotify();
         Pointer p = Native.getComponentPointer((Component) t);
-        if (p == null || User32.INSTANCE.IsWindow(p) == 0) return null;
+        if (p == null || Lib.usr.IsWindow(p) == 0) return null;
         SmoothWindow s = new SmoothWindow(t, p);
-        t.smooth = true;
+        t.setSmooth(true);
         return s;
     }
 
@@ -64,9 +67,9 @@ public final class SmoothWindow {
     public synchronized boolean present(int[] px, int w, int h, int x, int y, int alpha) {
         if (closed) return false;
         if (dc == null || w != this.w || h != this.h) { free(); if (!make(w, h)) { free(); return false; } }
-        int style = User32.INSTANCE.GetWindowLongW(hwnd, -20), want = style | 0x80000;
+        int style = Lib.usr.GetWindowLongW(hwnd, -20), want = style | 0x80000;
         want = ghost || NeuroExtras.isClickThrough() ? want | 0x20 : want & ~0x20;
-        if (want != style) User32.INSTANCE.SetWindowLongW(hwnd, -20, want);
+        if (want != style) Lib.usr.SetWindowLongW(hwnd, -20, want);
         if (px != null) bits.write(0, px, 0, w * h);
         args.setInt(0, x + shift); args.setInt(4, y); args.setInt(8, w); args.setInt(12, h); args.setInt(16, 0); args.setInt(20, 0);
         args.setInt(24, 0x01000000 | Math.max(0, Math.min(255, alpha)) << 16);
@@ -101,7 +104,7 @@ public final class SmoothWindow {
         if (closed) return;
         closed = true;
         free();
-        win.smooth = false;
+        win.setSmooth(false);
     }
 
     /** Waits until the screen has shown the last picture. False when Windows cannot tell. */

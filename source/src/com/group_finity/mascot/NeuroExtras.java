@@ -141,7 +141,11 @@ public final class NeuroExtras {
     /** Called by the settings window after it saved engine keys (no "Neuro." prefix). */
     public static void engineSettingsChanged(boolean imagesChanged) {
         reload();
-        try { com.group_finity.mascot.sound.Sounds.setMuted(!Boolean.parseBoolean(props().getProperty("Sounds", "true"))); } catch (Throwable t) { }
+        boolean soundsOn = Boolean.parseBoolean(props().getProperty("Sounds", "true"));
+        try {
+            Main.getInstance().getSettings().sounds = soundsOn;
+            if (!soundsOn) com.group_finity.mascot.sound.Sounds.stopAll();
+        } catch (Throwable t) { }
         if (!Boolean.parseBoolean(props().getProperty("RememberPositions", "true"))) { props().remove("SavedPositions"); store(); }
         if (imagesChanged) Main.getInstance().neuroReloadMascots(false);
     }

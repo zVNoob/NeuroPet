@@ -1,7 +1,7 @@
 package com.group_finity.mascot.neuro;
 
-import com.group_finity.mascot.NativeFactory;
-import com.group_finity.mascot.image.TranslucentWindow;
+import com.group_finity.mascot.platform.NativeFactory;
+import com.group_finity.mascot.platform.TranslucentWindow;
 import com.group_finity.mascot.win.SmoothWindow;
 import java.awt.BasicStroke;
 import java.awt.Color;
@@ -286,7 +286,7 @@ final class Ear {
             thread = new Thread(() -> {
                 TranslucentWindow w = null; SmoothWindow s = null;
                 try {
-                    w = NativeFactory.getInstance().newTransparentWindow();
+                    w = NativeFactory.getInstance().newTranslucentWindow();
                     s = SmoothWindow.of(w);
                     if (s == null) return;
                     s.ghost();

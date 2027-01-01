@@ -2,7 +2,7 @@
 rem Neuro desktop pet. Everything it needs is in this folder, nothing gets installed.
 cd /d "%~dp0"
 if not exist "jre\bin\javaw.exe" goto unzip
-rem Java 8 only finds its files when Windows can write the name of the folder in the language of this PC, there is no ";" in it and no folder ends with "!"
+rem Java 25 only finds its files when Windows can write the name of the folder in the language of this PC, there is no ";" in it and no folder ends with "!"
 for %%I in ("%~dp0.") do cd /d "%%~sI"
 echo "%cd%\"| "%SystemRoot%\System32\findstr.exe" /L /C:"?" /C:";" /C:"!\\" >nul && goto name
 rem the pet draws in the size Windows scales everything to

@@ -1,8 +1,8 @@
 package com.group_finity.mascot.neuro;
 
 import com.group_finity.mascot.Mascot;
-import com.group_finity.mascot.NativeFactory;
-import com.group_finity.mascot.image.TranslucentWindow;
+import com.group_finity.mascot.platform.NativeFactory;
+import com.group_finity.mascot.platform.TranslucentWindow;
 import com.group_finity.mascot.win.SmoothWindow;
 import java.awt.Graphics2D;
 import java.awt.Point;
@@ -66,7 +66,7 @@ final class Lights {
     /** A window and what is in it. */
     private static final class Part {
         final TranslucentWindow w; final SmoothWindow s; int[] px; Rectangle at = new Rectangle(); int alpha = -1; boolean fresh, up;
-        Part() { w = NativeFactory.getInstance().newTransparentWindow(); s = SmoothWindow.of(w); if (s != null) { s.ghost(); w.setAlwaysOnTop(true); } }
+        Part() { w = NativeFactory.getInstance().newTranslucentWindow(); s = SmoothWindow.of(w); if (s != null) { s.ghost(); w.setAlwaysOnTop(true); } }
         void put(int alpha) { up = true;
             if (s == null || px == null) return;
             if (!fresh && alpha == this.alpha) return;

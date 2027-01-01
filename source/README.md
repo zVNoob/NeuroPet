@@ -6,9 +6,9 @@ This is the complete source code of `Neurolings.jar` in NeuroPet 2026.12.30-4. T
 
 ## Build / 編譯
 
-You need a JDK 8. Run `build.bat` (Windows) or `sh build.sh`. It makes `Neurolings.jar`; put that in the NeuroPet folder in place of the old one.
+You need **JDK 25** and **Maven**. Run `build.bat` (Windows) or `sh build.sh`. It makes `Neurolings.jar` (and runtime dependencies in `target/lib`); put `Neurolings.jar` and the `lib` folder in the NeuroPet folder in place of the old ones.
 
-需要 JDK 8。執行 `build.bat`（Windows）或 `sh build.sh`，會做出 `Neurolings.jar`，放進 NeuroPet 資料夾取代原本的就可以執行。
+需要 **JDK 25** 與 **Maven**。執行 `build.bat`（Windows）或 `sh build.sh`，會做出 `Neurolings.jar`（以及 `target/lib` 內的執行相依套件），放進 NeuroPet 資料夾取代原本的就可以執行。
 
 ## Linux desktop support (29 December 2026)
 
@@ -17,7 +17,7 @@ engine and asset licence notices remain unchanged.
 
 ## Linux developer validation
 
-Use a Java 8 desktop JDK and X11 (or XWayland). To compile and smoke-test with
+Use a Java 25 desktop JDK and X11 (or XWayland). To compile and smoke-test with
 synthetic sprite artwork, run `sh tests/linux-smoke.sh` from this directory
 under a compositor-enabled X11 or XWayland display. The test verifies
 ARGB-capable sprites, transparent frames, native input-region transitions and
@@ -39,9 +39,9 @@ and feature limitations.
 |---|---|---|
 | `src` | The code written or changed for this project / 本專案新增和改寫的程式碼 | GPL-3.0 |
 | `resources` | Lines, translations and tables that go into the jar / 放進 jar 的台詞、翻譯和資料表 | GPL-3.0 |
-| `engine` | The engine as it was before our changes / 沒有改過的引擎：[Shimeji-Desktop](https://github.com/DalekCraft2/Shimeji-Desktop/tree/2fdfa8e60854afb11ff1b511fed838c8c7d6bd95), commit `2fdfa8e` (18 November 2023), DalekCraft2, from Shimeji-ee by Kilkakon and the Shimeji-ee Group, from Shimeji by Yuki Yamada / Group Finity | [licence.txt](engine/licence.txt), [originallicence.txt](engine/originallicence.txt) |
-| `engine/src/hqx` | hqx-java | LGPL-3.0 or later, see the files |
-| `lib` | JNA (Apache-2.0 or LGPL-2.1), AbsoluteLayout (CDDL / GPLv2+CPE), NimROD Look and Feel (LGPL); not changed / 沒有改過 | their own |
+| `engine` | The engine as it was before our changes / 沒有改過的引擎：[Shimeji-Desktop](https://github.com/DalekCraft2/Shimeji-Desktop/tree/6b5798b2c892dba54a7e9e27b11801d166fe20fa), commit `6b5798b` (JDK 25), DalekCraft2, from Shimeji-ee by Kilkakon and the Shimeji-ee Group, from Shimeji by Yuki Yamada / Group Finity | [LICENSE.txt](engine/LICENSE.txt), [readme.txt](engine/readme.txt) |
+| `engine/src/main/java/hqx` | hqx-java | LGPL-3.0 or later, see the files |
+| `pom.xml` | Maven dependencies: JNA 5.19.1, Nashorn 15.7, FlatLaf 3.8, Apache Commons Exec 1.6.0, jSystemThemeDetector 3.9.1, OSHI 6.11.1, SLF4J 2.0.20 | their own |
 | `package` | `Start.bat` and the voice server, as they are in the package / 安裝包裡的啟動檔和語音程式 | GPL-3.0 |
 
 `resources/heads.tsv`, `neuro_who.bin` and `neuro_singing.txt` are tables of numbers measured from the pictures and the songs. The pictures, the songs, the voice and the models are not part of the program and are not under the GPL: see [授權與來源](https://github.com/Weiwei1129/NeuroPet/blob/main/授權與來源.md).

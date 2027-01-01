@@ -1,7 +1,7 @@
 package com.group_finity.mascot.neuro;
 
-import com.group_finity.mascot.NativeFactory;
-import com.group_finity.mascot.image.TranslucentWindow;
+import com.group_finity.mascot.platform.NativeFactory;
+import com.group_finity.mascot.platform.TranslucentWindow;
 import com.group_finity.mascot.win.SmoothWindow;
 import java.awt.Rectangle;
 import java.util.ArrayList;
@@ -72,7 +72,7 @@ final class Fireworks {
     /** A window; it is used again for the next one. */
     private static final class Pane {
         TranslucentWindow w; SmoothWindow s; boolean up = false;
-        Pane() { if (Bubble.mockUnseen) return; w = NativeFactory.getInstance().newTransparentWindow(); s = SmoothWindow.of(w); if (s != null) { s.ghost(); w.setAlwaysOnTop(true); } }
+        Pane() { if (Bubble.mockUnseen) return; w = NativeFactory.getInstance().newTranslucentWindow(); s = SmoothWindow.of(w); if (s != null) { s.ghost(); w.setAlwaysOnTop(true); } }
         void show(int[] px, int wide, int high, int x, int y, int alpha) {
             if (s == null) return;
             s.present(px, wide, high, x, y, alpha);

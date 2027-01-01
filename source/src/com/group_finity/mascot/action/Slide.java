@@ -4,8 +4,8 @@ import com.group_finity.mascot.Mascot;
 import com.group_finity.mascot.animation.Animation;
 import com.group_finity.mascot.environment.Area;
 import com.group_finity.mascot.environment.Border;
-import com.group_finity.mascot.exception.LostGroundException;
-import com.group_finity.mascot.exception.VariableException;
+import com.group_finity.mascot.action.LostGroundException;
+import com.group_finity.mascot.script.VariableException;
 import com.group_finity.mascot.neuro.Shell;
 import com.group_finity.mascot.neuro.Songs;
 import com.group_finity.mascot.script.VariableMap;
@@ -22,7 +22,7 @@ public class Slide extends BorderedAction {
     private int bump;
     private boolean over;
 
-    public Slide(ResourceBundle schema, List<Animation> animations, VariableMap context) { super(schema, animations, context); }
+    public Slide(String name, ResourceBundle schema, List<Animation> animations, VariableMap context) { super(name, schema, animations, context); }
 
     @Override public void init(Mascot mascot) throws VariableException {
         super.init(mascot);
@@ -58,7 +58,7 @@ public class Slide extends BorderedAction {
         if (slow && p != 0) { turn += turn >= 0 ? 1 : -1; if (Math.abs(v) < 0.8 * big) v = Math.signum(v == 0 ? turn : v) * 0.8 * big; }                // the last bit of the way round: it ends as it was before
         int i = p;
         if (bump >= 0) { if (bump < tip && slow) i = round + bump; if (++bump >= tip) bump = -1; }
-        a.next(m, i);
+        a.apply(m, i);
         m.setAnchor(new Point((int) Math.round(x), m.getAnchor().y));
         if (slow && p == 0) { over = true; Shell.rests(m); }
     }

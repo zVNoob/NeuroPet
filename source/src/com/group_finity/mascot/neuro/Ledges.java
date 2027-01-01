@@ -202,7 +202,7 @@ public final class Ledges {
         if (x < g.getLeft() + 60 || x > g.getRight() - 60) x = 2 * p.x - x;
         aim.remove(m);
         travelling.put(m, System.currentTimeMillis() + 3000);
-        m.setBehavior(new UserBehavior("SitOnThing", new Sequence(c.getSchema(), new VariableMap(), c.buildAction("Jumping", to(x, g.getBottom()))), c, true));
+        m.setBehavior(new UserBehavior("SitOnThing", new Sequence(null, c.getSchema(), new VariableMap(), c.buildAction("Jumping", to(x, g.getBottom()))), c));
         return true;
     }
 
@@ -214,7 +214,7 @@ public final class Ledges {
             Configuration c = Main.getInstance().getConfiguration(m.getImageSet());
             Area g = m.getEnvironment().getWorkArea();
             x = Math.max(g.getLeft() + 60, Math.min(g.getRight() - 60, x));
-            UserBehavior leap = new UserBehavior("SitOnThing", new Sequence(c.getSchema(), new VariableMap(), c.buildAction("Jumping", to(x, g.getBottom()))), c, true);
+            UserBehavior leap = new UserBehavior("SitOnThing", new Sequence(null, c.getSchema(), new VariableMap(), c.buildAction("Jumping", to(x, g.getBottom()))), c);
             aim.remove(m);
             travelling.put(m, System.currentTimeMillis() + 3000);
             m.setBehavior(leap);
@@ -231,7 +231,7 @@ public final class Ledges {
             String b = Brain.behaviorName(m);
             if (m.isDragging() || com.group_finity.mascot.NeuroExtras.isBusy(m) || Petting.isOn(m) || Brain.contact(b) || b.equals("Dragged")) return false;
             Configuration c = Main.getInstance().getConfiguration(m.getImageSet());
-            UserBehavior way = new UserBehavior("RunAlongWorkAreaFloor", new Sequence(c.getSchema(), new VariableMap(), c.buildAction("Run", to(x, null))), c, true);
+            UserBehavior way = new UserBehavior("RunAlongWorkAreaFloor", new Sequence(null, c.getSchema(), new VariableMap(), c.buildAction("Run", to(x, null))), c);
             aim.remove(m);
             m.setBehavior(way);
             runs.put(m, way);
@@ -353,7 +353,7 @@ public final class Ledges {
         }
         aim.put(m, l);
         travelling.put(m, System.currentTimeMillis() + takes + 2500);
-        m.setBehavior(new UserBehavior("SitOnThing", new Sequence(c.getSchema(), new VariableMap(), steps.toArray(new Action[0])), c, true));
+        m.setBehavior(new UserBehavior("SitOnThing", new Sequence(null, c.getSchema(), new VariableMap(), steps.toArray(new Action[0])), c));
         return true;
     }
 
@@ -467,7 +467,7 @@ public final class Ledges {
             b.translate(-screen.x, -screen.y);
             r.add(b);
         }
-        for (Window w : Window.getWindows()) if (w.isShowing() && w.getWidth() > 0 && !(w instanceof com.group_finity.mascot.image.TranslucentWindow)) { Rectangle b = w.getBounds(); b.grow(8, 8); b.translate(-screen.x, -screen.y); r.add(b); }
+        for (Window w : Window.getWindows()) if (w.isShowing() && w.getWidth() > 0 && !(w instanceof com.group_finity.mascot.platform.TranslucentWindow)) { Rectangle b = w.getBounds(); b.grow(8, 8); b.translate(-screen.x, -screen.y); r.add(b); }
         return r;
     }
 

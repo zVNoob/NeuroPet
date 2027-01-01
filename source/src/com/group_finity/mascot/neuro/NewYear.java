@@ -1,8 +1,8 @@
 package com.group_finity.mascot.neuro;
 
 import com.group_finity.mascot.Mascot;
-import com.group_finity.mascot.NativeFactory;
-import com.group_finity.mascot.image.TranslucentWindow;
+import com.group_finity.mascot.platform.NativeFactory;
+import com.group_finity.mascot.platform.TranslucentWindow;
 import com.group_finity.mascot.win.SmoothWindow;
 import java.awt.BasicStroke;
 import java.awt.Color;
@@ -174,7 +174,7 @@ final class NewYear {
     private static void paint() {
         TranslucentWindow w = null; SmoothWindow s = null;
         try {
-            if (!Bubble.mockUnseen) { w = NativeFactory.getInstance().newTransparentWindow(); s = SmoothWindow.of(w); if (s != null) { s.ghost(); w.setAlwaysOnTop(true); } }
+            if (!Bubble.mockUnseen) { w = NativeFactory.getInstance().newTranslucentWindow(); s = SmoothWindow.of(w); if (s != null) { s.ghost(); w.setAlwaysOnTop(true); } }
             List<Mascot> g = girls(); Rectangle a = Cookie.area(g.isEmpty() ? null : g.get(0)); double k = Math.max(0.8, Math.min(2.2, a.height / 864.0)); int W = (int) (NW * k), H = (int) (NH * k); boolean first = true; Big b;
             while ((b = big) != null) {
                 long t = System.currentTimeMillis() - b.from; if (t > b.stays) { if (big == b) { if (s != null && !first) s.present(null, W, H, X(a, W), Y(a), 0); seen = null; } Thread.sleep(20); continue; }

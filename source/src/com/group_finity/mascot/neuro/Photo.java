@@ -1,8 +1,8 @@
 package com.group_finity.mascot.neuro;
 
 import com.group_finity.mascot.Mascot;
-import com.group_finity.mascot.NativeFactory;
-import com.group_finity.mascot.image.TranslucentWindow;
+import com.group_finity.mascot.platform.NativeFactory;
+import com.group_finity.mascot.platform.TranslucentWindow;
 import com.group_finity.mascot.win.SmoothWindow;
 import java.awt.BasicStroke;
 import java.awt.Color;
@@ -184,7 +184,7 @@ final class Photo {
         Finder(Mascot m, int mid, double k, int half) {
             int up = (int) (175 * k), hw = (int) (half * k);
             r = new Rectangle(mid - hw, m.getAnchor().y - up, 2 * hw, up);
-            try { w = NativeFactory.getInstance().newTransparentWindow(); s = SmoothWindow.of(w); if (s != null) { s.ghost(); w.setAlwaysOnTop(true); } } catch (Throwable t) { log.log(Level.FINE, "finder", t); }
+            try { w = NativeFactory.getInstance().newTranslucentWindow(); s = SmoothWindow.of(w); if (s != null) { s.ghost(); w.setAlwaysOnTop(true); } } catch (Throwable t) { log.log(Level.FINE, "finder", t); }
         }
         void show(double f) {
             seen = r; flash = f;

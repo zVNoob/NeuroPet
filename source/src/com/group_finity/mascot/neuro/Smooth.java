@@ -3,7 +3,7 @@ package com.group_finity.mascot.neuro;
 import com.group_finity.mascot.Mascot;
 import com.group_finity.mascot.NeuroExtras;
 import com.group_finity.mascot.image.MascotImage;
-import com.group_finity.mascot.image.TranslucentWindow;
+import com.group_finity.mascot.platform.TranslucentWindow;
 import com.group_finity.mascot.win.SmoothWindow;
 import com.group_finity.mascot.win.WindowAlpha;
 import java.awt.Component;
@@ -223,7 +223,7 @@ public final class Smooth {
     }
 
     /** For the original way of drawing (smooth motion switched off, or not there: Linux): her picture with what she wears on it, for a window that is larger by ox and oy at the left and the top. */
-    public static final class Worn { public com.group_finity.mascot.image.NativeImage image; public int ox, oy, w, h; }
+    public static final class Worn { public BufferedImage image; public int ox, oy, w, h; }
     private static final Map<Mascot, int[]> worn = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<Mascot, int[]>());      // so much larger is her window now
     /** Null: the picture as it is. Called by the engine in every step. */
     public static Worn worn(Mascot m) {

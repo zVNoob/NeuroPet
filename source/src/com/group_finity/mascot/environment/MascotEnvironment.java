@@ -1,18 +1,24 @@
-/*
- * Rebuilt from the engine's MascotEnvironment.class; only the marked lines are new (Neuro v3).
- */
 package com.group_finity.mascot.environment;
 
 import com.group_finity.mascot.Main;
 import com.group_finity.mascot.Mascot;
-import com.group_finity.mascot.NativeFactory;
-import com.group_finity.mascot.generic.GenericEnvironment;
+import com.group_finity.mascot.platform.NativeFactory;
+import com.group_finity.mascot.platform.generic.GenericEnvironment;
+
 import java.awt.Point;
 
+/**
+ * Mascot-scoped environment wrapper providing screen/window borders, NeuroPet multi-monitor
+ * recovery, and page-element ledges on top of the JDK 25 {@link Environment}.
+ */
 public class MascotEnvironment {
     private final Environment impl;
     private final Mascot mascot;
     private Area currentWorkArea;
+
+    public static volatile Area mockWindow = null;
+    public static volatile Location mockCursor = null;
+    private static volatile Location lastCursor = new Location();
 
     public MascotEnvironment(Mascot mascot) {
         this.mascot = mascot;
@@ -21,142 +27,157 @@ public class MascotEnvironment {
     }
 
     private GenericEnvironment linuxDesktop() {
-        return this.impl instanceof GenericEnvironment && com.sun.jna.Platform.isLinux()
-                ? (GenericEnvironment) this.impl : null;
+        return impl instanceof GenericEnvironment ge && com.sun.jna.Platform.isLinux() ? ge : null;
     }
 
     private boolean multiscreen() {
-        return Boolean.parseBoolean(Main.getInstance().getProperties().getProperty("Multiscreen", "true"));
+        return Main.getInstance().getSettings().multiscreen;
     }
 
-    /** Neuro v3: the work area; in full screen down to the edge of the screen. */
+    private Area implWorkArea() {
+        return impl instanceof GenericEnvironment ge
+                ? ge.getWorkArea()
+                : impl.getWorkAreaAt(mascot.getAnchor());
+    }
+
+    /** Work area; in full screen down to the edge of the screen. */
     private Area ground() {
-        return com.group_finity.mascot.neuro.Ledges.ground(this.impl.getWorkArea());
+        return com.group_finity.mascot.neuro.Ledges.ground(implWorkArea());
     }
 
-    /** Neuro v3: before the first mascot moves in a step of the engine. */
+    /** Before the first mascot moves in a step of the engine. */
     public void step() {
-        GenericEnvironment linux = this.linuxDesktop();
+        GenericEnvironment linux = linuxDesktop();
         if (linux != null) {
-            Point home = com.group_finity.mascot.neuro.Screens.middle();    // Neuro v3: they were told to stay on one screen
+            Point home = com.group_finity.mascot.neuro.Screens.middle();
             if (home != null) {
-                this.currentWorkArea = linux.workAreaAt(home, this.currentWorkArea, true);
-                com.group_finity.mascot.neuro.Ledges.gather(this.currentWorkArea);
+                currentWorkArea = linux.workAreaAt(home, currentWorkArea, true);
+                com.group_finity.mascot.neuro.Ledges.gather(currentWorkArea);
                 return;
             }
-            Point p = linux.recover(this.mascot.getAnchor(), this.currentWorkArea, this.multiscreen());
-            if (!p.equals(this.mascot.getAnchor())) this.mascot.setAnchor(p);
-            this.currentWorkArea = linux.workAreaAt(p, this.currentWorkArea, this.multiscreen());
+            Point p = linux.recover(mascot.getAnchor(), currentWorkArea, multiscreen());
+            if (!p.equals(mascot.getAnchor())) {
+                mascot.setAnchor(p);
+            }
+            currentWorkArea = linux.workAreaAt(p, currentWorkArea, multiscreen());
             return;
         }
-        com.group_finity.mascot.neuro.Ledges.step(this.impl.getWorkArea(), this.impl.getScreens());
+        com.group_finity.mascot.neuro.Ledges.step(implWorkArea(), impl.getScreens());
     }
 
     public Area getWorkArea() {
-        return this.getWorkArea(false);
+        return getWorkArea(false);
     }
 
     public Area getWorkArea(Boolean ignoreSettings) {
-        GenericEnvironment linux = this.linuxDesktop();
-        if (com.group_finity.mascot.neuro.Screens.fixed()) {    // Neuro v3: they were told to stay on one screen
-            this.currentWorkArea = linux != null ? linux.workAreaAt(com.group_finity.mascot.neuro.Screens.middle(), this.currentWorkArea, true) : this.ground();
-            return this.currentWorkArea;
+        GenericEnvironment linux = linuxDesktop();
+        if (com.group_finity.mascot.neuro.Screens.fixed()) {
+            currentWorkArea = linux != null
+                    ? linux.workAreaAt(com.group_finity.mascot.neuro.Screens.middle(), currentWorkArea, true)
+                    : ground();
+            return currentWorkArea;
         }
         if (linux != null) {
-            this.currentWorkArea = linux.workAreaAt(this.mascot.getAnchor(), this.currentWorkArea,
-                    ignoreSettings.booleanValue() || this.multiscreen());
-            return this.currentWorkArea;
+            currentWorkArea = linux.workAreaAt(mascot.getAnchor(), currentWorkArea,
+                    ignoreSettings || multiscreen());
+            return currentWorkArea;
         }
-        if (this.currentWorkArea != null) {
-            if (ignoreSettings.booleanValue() || Boolean.parseBoolean(Main.getInstance().getProperties().getProperty("Multiscreen", "true"))) {
-                if (this.currentWorkArea != this.ground() && this.currentWorkArea.toRectangle().contains(this.ground().toRectangle())
-                        && this.ground().contains(this.mascot.getAnchor().x, this.mascot.getAnchor().y)) {
-                    this.currentWorkArea = this.ground();
-                    return this.currentWorkArea;
+        if (currentWorkArea != null) {
+            if (ignoreSettings || multiscreen()) {
+                Area g = ground();
+                if (currentWorkArea != g && currentWorkArea.toRectangle().contains(g.toRectangle())
+                        && g.contains(mascot.getAnchor().x, mascot.getAnchor().y)) {
+                    currentWorkArea = g;
+                    return currentWorkArea;
                 }
-                if (this.currentWorkArea.contains(this.mascot.getAnchor().x, this.mascot.getAnchor().y)) {
-                    return this.currentWorkArea;
+                if (currentWorkArea.contains(mascot.getAnchor().x, mascot.getAnchor().y)) {
+                    return currentWorkArea;
                 }
             } else {
-                return this.currentWorkArea;
+                return currentWorkArea;
             }
         }
-        if (this.ground().contains(this.mascot.getAnchor().x, this.mascot.getAnchor().y)) {
-            this.currentWorkArea = this.ground();
-            return this.currentWorkArea;
+        Area g = ground();
+        if (g.contains(mascot.getAnchor().x, mascot.getAnchor().y)) {
+            currentWorkArea = g;
+            return currentWorkArea;
         }
-        for (Area area : this.impl.getScreens()) {
-            if (area.contains(this.mascot.getAnchor().x, this.mascot.getAnchor().y)) {
-                this.currentWorkArea = area;
-                return this.currentWorkArea;
+        for (Area area : impl.getScreens()) {
+            if (area.contains(mascot.getAnchor().x, mascot.getAnchor().y)) {
+                currentWorkArea = area;
+                return currentWorkArea;
             }
         }
-        this.currentWorkArea = this.ground();
-        return this.currentWorkArea;
+        currentWorkArea = g;
+        return currentWorkArea;
     }
 
-    /** Neuro v3, test hook: the window they can stand on. */
-    public static volatile Area mockWindow = null;
-
     public Area getActiveIE() {
-        if (mockWindow != null) return mockWindow;
-        // Neuro v3: inside a window that fills the screen the things in it take the place of windows (see Ledges).
-        if (com.group_finity.mascot.neuro.Ledges.active()) {
-            return com.group_finity.mascot.neuro.Ledges.area(this.mascot, com.group_finity.mascot.NeuroExtras.NO_WINDOW);
+        if (mockWindow != null) {
+            return mockWindow;
         }
-        Area thing = com.group_finity.mascot.neuro.Ledges.thing(this.mascot);    // Neuro v3: on something inside a smaller window, or on its way there
-        if (thing != null) return thing;
-        Area activeIE = this.impl.getActiveIE();
-        if (com.group_finity.mascot.neuro.Screens.elsewhere(activeIE)) return com.group_finity.mascot.NeuroExtras.NO_WINDOW;
-        if (this.currentWorkArea != null && !Boolean.parseBoolean(Main.getInstance().getProperties().getProperty("Multiscreen", "true"))
-                && !this.currentWorkArea.toRectangle().intersects(activeIE.toRectangle())) {
+        if (com.group_finity.mascot.neuro.Ledges.active()) {
+            return com.group_finity.mascot.neuro.Ledges.area(mascot, com.group_finity.mascot.NeuroExtras.NO_WINDOW);
+        }
+        Area thing = com.group_finity.mascot.neuro.Ledges.thing(mascot);
+        if (thing != null) {
+            return thing;
+        }
+        Area activeIE = impl.getActiveWindow();
+        if (com.group_finity.mascot.neuro.Screens.elsewhere(activeIE)) {
+            return com.group_finity.mascot.NeuroExtras.NO_WINDOW;
+        }
+        if (currentWorkArea != null && !multiscreen()
+                && !currentWorkArea.toRectangle().intersects(activeIE.toRectangle())) {
             return new Area();
         }
-        // Neuro v3: a window that reaches the top of the screen is no place to stand, the mascot would be outside the picture.
-        // (The engine only leaves out windows that Windows calls maximised; many programs fill the screen without that.)
-        if (com.group_finity.mascot.NeuroExtras.topOutOfSight(activeIE, this.impl.getScreens())) {
+        if (com.group_finity.mascot.NeuroExtras.topOutOfSight(activeIE, impl.getScreens())) {
             return com.group_finity.mascot.NeuroExtras.NO_WINDOW;
         }
         return activeIE;
     }
 
     public String getActiveIETitle() {
-        return this.impl.getActiveIETitle();
+        return impl.getActiveWindowTitle();
+    }
+
+    public long getActiveWindowId() {
+        return impl.getActiveWindowId();
     }
 
     public Border getCeiling() {
-        return this.getCeiling(false);
+        return getCeiling(false);
     }
 
     public Border getCeiling(boolean ignoreSeparator) {
-        if (this.getActiveIE().getBottomBorder().isOn(this.mascot.getAnchor())) {
-            return this.getActiveIE().getBottomBorder();
+        if (getActiveIE().getBottomBorder().isOn(mascot.getAnchor())) {
+            return getActiveIE().getBottomBorder();
         }
-        if (this.getWorkArea().getTopBorder().isOn(this.mascot.getAnchor()) && this.allowScreenBorder(ignoreSeparator, MonitorGeometry.Side.TOP)) {
-            return this.getWorkArea().getTopBorder();
+        if (getWorkArea().getTopBorder().isOn(mascot.getAnchor())
+                && allowScreenBorder(ignoreSeparator, MonitorGeometry.Side.TOP)) {
+            return getWorkArea().getTopBorder();
         }
         return NotOnBorder.INSTANCE;
     }
 
     public ComplexArea getComplexScreen() {
-        return this.impl.getComplexScreen();
+        return impl.getComplexScreen();
     }
 
-    /** Neuro v3, test hook: where the pointer is. */
-    public static volatile Location mockCursor = null;
-    private static volatile Location lastCursor = new Location();
-
-    /**
-     * Neuro v3: while the screen is locked Windows does not tell where the pointer is, and Java hands out any number at all, also as its speed.
-     * A mascot thrown with a speed of millions kept the engine in one step for minutes. Then: the last real place, standing still.
-     */
     public Location getCursor() {
-        if (mockCursor != null) return mockCursor;
-        Location c = this.impl.getCursor();
-        Area s = this.impl.getScreen();
-        GenericEnvironment linux = this.linuxDesktop();
-        if (linux != null && !linux.containsPhysical(new Point(c.getX(), c.getY()))) return lastCursor;
-        if (c.getX() < s.getLeft() - 2 || c.getX() > s.getRight() + 2 || c.getY() < s.getTop() - 2 || c.getY() > s.getBottom() + 2) return lastCursor;
+        if (mockCursor != null) {
+            return mockCursor;
+        }
+        Location c = impl.getCursor();
+        Area s = impl.getScreen();
+        GenericEnvironment linux = linuxDesktop();
+        if (linux != null && !linux.containsPhysical(new Point(c.getX(), c.getY()))) {
+            return lastCursor;
+        }
+        if (c.getX() < s.getLeft() - 2 || c.getX() > s.getRight() + 2
+                || c.getY() < s.getTop() - 2 || c.getY() > s.getBottom() + 2) {
+            return lastCursor;
+        }
         if (lastCursor.getX() != c.getX() || lastCursor.getY() != c.getY()) {
             Location l = new Location();
             l.setX(c.getX());
@@ -167,78 +188,119 @@ public class MascotEnvironment {
     }
 
     public Border getFloor() {
-        return this.getFloor(false);
+        return getFloor(false);
     }
 
     public Border getFloor(boolean ignoreSeparator) {
-        if (this.getActiveIE().getTopBorder().isOn(this.mascot.getAnchor())) {
-            return this.getActiveIE().getTopBorder();
+        if (getActiveIE().getTopBorder().isOn(mascot.getAnchor())) {
+            return getActiveIE().getTopBorder();
         }
-        if (this.getWorkArea().getBottomBorder().isOn(this.mascot.getAnchor()) && this.allowScreenBorder(ignoreSeparator, MonitorGeometry.Side.BOTTOM)) {
-            return this.getWorkArea().getBottomBorder();
+        if (getWorkArea().getBottomBorder().isOn(mascot.getAnchor())
+                && allowScreenBorder(ignoreSeparator, MonitorGeometry.Side.BOTTOM)) {
+            return getWorkArea().getBottomBorder();
         }
         return NotOnBorder.INSTANCE;
     }
 
     public Area getScreen() {
-        GenericEnvironment linux = this.linuxDesktop();
-        if (linux != null) return linux.physicalAreaFor(this.getWorkArea());
-        if (com.group_finity.mascot.neuro.Screens.mockAll != null) return com.group_finity.mascot.neuro.Screens.mockAll;
-        return this.impl.getScreen();
+        GenericEnvironment linux = linuxDesktop();
+        if (linux != null) {
+            return linux.physicalAreaFor(getWorkArea());
+        }
+        if (com.group_finity.mascot.neuro.Screens.mockAll != null) {
+            return com.group_finity.mascot.neuro.Screens.mockAll;
+        }
+        return impl.getScreen();
     }
 
     public Border getWall() {
-        return this.getWall(false);
+        return getWall(false);
     }
 
     public Border getWall(boolean ignoreSeparator) {
-        if (this.mascot.isLookRight()) {
-            if (this.getActiveIE().getLeftBorder().isOn(this.mascot.getAnchor())) {
-                return this.getActiveIE().getLeftBorder();
+        if (mascot.isLookRight()) {
+            if (getActiveIE().getLeftBorder().isOn(mascot.getAnchor())) {
+                return getActiveIE().getLeftBorder();
             }
-            if (this.getWorkArea().getRightBorder().isOn(this.mascot.getAnchor()) && this.allowScreenBorder(ignoreSeparator, MonitorGeometry.Side.RIGHT)) {
-                return this.getWorkArea().getRightBorder();
+            if (getWorkArea().getRightBorder().isOn(mascot.getAnchor())
+                    && allowScreenBorder(ignoreSeparator, MonitorGeometry.Side.RIGHT)) {
+                return getWorkArea().getRightBorder();
             }
         } else {
-            if (this.getActiveIE().getRightBorder().isOn(this.mascot.getAnchor())) {
-                return this.getActiveIE().getRightBorder();
+            if (getActiveIE().getRightBorder().isOn(mascot.getAnchor())) {
+                return getActiveIE().getRightBorder();
             }
-            if (this.getWorkArea().getLeftBorder().isOn(this.mascot.getAnchor()) && this.allowScreenBorder(ignoreSeparator, MonitorGeometry.Side.LEFT)) {
-                return this.getWorkArea().getLeftBorder();
+            if (getWorkArea().getLeftBorder().isOn(mascot.getAnchor())
+                    && allowScreenBorder(ignoreSeparator, MonitorGeometry.Side.LEFT)) {
+                return getWorkArea().getLeftBorder();
             }
         }
         return NotOnBorder.INSTANCE;
     }
 
     public void moveActiveIE(Point point) {
-        if (com.group_finity.mascot.neuro.Ledges.active() || com.group_finity.mascot.neuro.Ledges.thing(this.mascot) != null) return;    // Neuro v3: never move the window that fills the screen, or the one she sits in
-        com.group_finity.mascot.neuro.Reach.move(this.impl, this.mascot, point);    // Neuro v3: it stays within reach
+        if (com.group_finity.mascot.neuro.Ledges.active() || com.group_finity.mascot.neuro.Ledges.thing(mascot) != null) {
+            return;
+        }
+        com.group_finity.mascot.neuro.Reach.move(impl, mascot, point);
+    }
+
+    public void moveActiveIE(int x, int y) {
+        moveActiveIE(new Point(x, y));
     }
 
     public void restoreIE() {
-        com.group_finity.mascot.neuro.Reach.restore(this.impl);
+        com.group_finity.mascot.neuro.Reach.restore(impl);
     }
 
     public void refreshWorkArea() {
-        this.getWorkArea(true);
+        getWorkArea(true);
     }
 
     private boolean allowScreenBorder(boolean ignoreSeparator, MonitorGeometry.Side side) {
-        if (com.group_finity.mascot.neuro.Screens.fixed()) return true;    // Neuro v3: the edges of the screen they stay on are always edges
-        GenericEnvironment linux = this.linuxDesktop();
-        if (linux != null) {
-            return !this.multiscreen() || !linux.openEdge(this.getWorkArea(), this.mascot.getAnchor(), side);
+        if (com.group_finity.mascot.neuro.Screens.fixed()) {
+            return true;
         }
-        if (!ignoreSeparator) return true;
+        GenericEnvironment linux = linuxDesktop();
+        if (linux != null) {
+            return !multiscreen() || !linux.openEdge(getWorkArea(), mascot.getAnchor(), side);
+        }
+        if (!ignoreSeparator) {
+            return true;
+        }
         return side == MonitorGeometry.Side.TOP || side == MonitorGeometry.Side.BOTTOM
-                ? this.isScreenTopBottom() : this.isScreenLeftRight();
+                ? isScreenTopBottom() : isScreenLeftRight();
     }
 
     private boolean isScreenTopBottom() {
-        return this.impl.isScreenTopBottom(this.mascot.getAnchor());
+        Point location = mascot.getAnchor();
+        int count = 0;
+        for (Area area : impl.getScreens()) {
+            if (area.getTopBorder().isOn(location)) count++;
+            if (area.getBottomBorder().isOn(location)) count++;
+        }
+        if (count == 0) {
+            for (Area area : impl.getComplexWorkArea().getAreas()) {
+                if (area.getTopBorder().isOn(location)) count++;
+                if (area.getBottomBorder().isOn(location)) count++;
+            }
+        }
+        return count == 1;
     }
 
     private boolean isScreenLeftRight() {
-        return this.impl.isScreenLeftRight(this.mascot.getAnchor());
+        Point location = mascot.getAnchor();
+        int count = 0;
+        for (Area area : impl.getScreens()) {
+            if (area.getLeftBorder().isOn(location)) count++;
+            if (area.getRightBorder().isOn(location)) count++;
+        }
+        if (count == 0) {
+            for (Area area : impl.getComplexWorkArea().getAreas()) {
+                if (area.getLeftBorder().isOn(location)) count++;
+                if (area.getRightBorder().isOn(location)) count++;
+            }
+        }
+        return count == 1;
     }
 }

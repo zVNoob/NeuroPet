@@ -2,8 +2,8 @@ package com.group_finity.mascot.action;
 
 import com.group_finity.mascot.Mascot;
 import com.group_finity.mascot.animation.Animation;
-import com.group_finity.mascot.exception.LostGroundException;
-import com.group_finity.mascot.exception.VariableException;
+import com.group_finity.mascot.action.LostGroundException;
+import com.group_finity.mascot.script.VariableException;
 import com.group_finity.mascot.neuro.Frames;
 import com.group_finity.mascot.neuro.HeadSeat;
 import com.group_finity.mascot.neuro.Songs;
@@ -35,7 +35,7 @@ public class Ride extends ActionBase {
     private boolean over;
     private Point goal;
 
-    public Ride(ResourceBundle schema, List<Animation> animations, VariableMap context) { super(schema, animations, context); }
+    public Ride(String name, ResourceBundle schema, List<Animation> animations, VariableMap context) { super(name, schema, animations, context); }
 
     @Override public void init(Mascot mascot) throws VariableException {
         super.init(mascot);
@@ -66,17 +66,17 @@ public class Ride extends ActionBase {
         if (steps >= 0) {                                                                           // through the air
             if (steps == 0) { steps = (int) Math.max(15, Math.min(38, from.distance(to) / 16)); if (to.x != from.x) m.setLookRight(to.x > from.x); }
             way(on, Math.min(0.999, step / (double) (CROUCH + steps)));
-            if (step < CROUCH) { a.next(m, jump + step++); return; }                                // gets ready
+            if (step < CROUCH) { a.apply(m, jump + step++); return; }                                // gets ready
             double p = Math.min(1, (++step - CROUCH) / (double) steps), h = 46 + 0.12 * Math.abs(to.x - from.x);
             m.setAnchor(new Point((int) Math.round(from.x + (to.x - from.x) * p), (int) Math.round(from.y + (to.y - from.y) * p - 4 * h * p * (1 - p))));
             if (p > 0.5) m.setLookRight(on.isLookRight());                                          // it is in its shell just now: nobody sees it turn round
-            if (p < 1) { a.next(m, jump + CROUCH + Math.min(AIR - 1, (int) (p * AIR))); return; }
+            if (p < 1) { a.apply(m, jump + CROUCH + Math.min(AIR - 1, (int) (p * AIR))); return; }
             m.setAnchor(to);
             m.setLookRight(on.isLookRight());
             int l = step - CROUCH - steps;                                                          // on her head: flat, and up again
             if (l < LAND && !(song && Sing.begun(on))) {                                                      // while she sings already there is no time for that
                 way(on, 1 + l / (double) LAND);
-                a.next(m, jump + CROUCH + AIR + who * LAND + l); return; }
+                a.apply(m, jump + CROUCH + AIR + who * LAND + l); return; }
             steps = -1;
             HeadSeat.seated(m);
         }
@@ -86,7 +86,7 @@ public class Ride extends ActionBase {
         if (!song) {                                                                                // only sitting there
             int i = (int) (HeadSeat.beat() % 2 * P);
             if (!Frames.on()) i -= i % (P / 2);
-            a.next(m, who * 18 * P + i);
+            a.apply(m, who * 18 * P + i);
             return;
         }
         Songs.Look l = Songs.look(m);
@@ -98,7 +98,7 @@ public class Ride extends ActionBase {
             if (!Frames.on()) i -= i % (P / 2);
             at = (k == 'a' ? 0 : k == 'b' ? 6 * P : k == 'u' ? 12 * P : 15 * P) + l.mouth * n + i;
         }
-        a.next(m, who * 18 * P + at);
+        a.apply(m, who * 18 * P + at);
     }
 
     /** Down again, beside her: through the air as it came, and then it stands up. */
@@ -116,12 +116,12 @@ public class Ride extends ActionBase {
         double p = Math.min(1, ++down / (double) air), h = 34 * Songs.scaling();
         if (p < 1) {
             m.setAnchor(new Point((int) Math.round(from.x + (goal.x - from.x) * p), (int) Math.round(from.y + (goal.y - from.y) * p * p - 4 * h * p * (1 - p))));
-            a.next(m, jump + CROUCH + Math.min(AIR - 1, (int) (p * AIR)));
+            a.apply(m, jump + CROUCH + Math.min(AIR - 1, (int) (p * AIR)));
             return;
         }
         m.setAnchor(goal);
         int k = CROUCH - 1 - (down - air);                                                          // flat on its feet, and up
-        a.next(m, jump + Math.max(0, k));
+        a.apply(m, jump + Math.max(0, k));
         if (k <= 0) { over = true; HeadSeat.down(m); }
     }
 

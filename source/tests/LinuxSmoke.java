@@ -1,9 +1,9 @@
 package com.group_finity.mascot.neuro;
 
 import com.group_finity.mascot.Main;
-import com.group_finity.mascot.NativeFactory;
-import com.group_finity.mascot.image.NativeImage;
-import com.group_finity.mascot.image.TranslucentWindow;
+import com.group_finity.mascot.platform.NativeFactory;
+import com.group_finity.mascot.platform.TranslucentWindow;
+import com.group_finity.mascot.platform.generic.GenericNativeFactory;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.SystemTray;
@@ -29,7 +29,7 @@ public final class LinuxSmoke {
     }
 
     private static int shapeRectangles(Window window, int kind) {
-        ShapeQuery shape = Native.loadLibrary("Xext", ShapeQuery.class);
+        ShapeQuery shape = Native.load("Xext", ShapeQuery.class);
         X11.Display display = X11.INSTANCE.XOpenDisplay(null);
         check(display != null, "X11 display required");
         try {
@@ -60,7 +60,7 @@ public final class LinuxSmoke {
             check(!Desktop.WIN, "requires Linux");
             if (args.length == 0) {
                 NativeFactory factory = NativeFactory.getInstance();
-                check(factory instanceof com.group_finity.mascot.generic.NativeFactoryImpl, "Linux must select generic desktop");
+                check(factory instanceof GenericNativeFactory, "Linux must select generic desktop");
                 factory.getEnvironment().init();
                 check(factory.getEnvironment().getScreen().getWidth() > 0, "screen bounds");
 
@@ -69,12 +69,11 @@ public final class LinuxSmoke {
                 g.setColor(Color.RED);
                 g.fillRect(8, 8, 16, 16);
                 g.dispose();
-                NativeImage nativeImage = factory.newNativeImage(sprite);
-                TranslucentWindow window = factory.newTransparentWindow();
+                TranslucentWindow window = factory.newTranslucentWindow();
                 try {
                     window.asComponent().setBounds(10, 10, 32, 32);
                     window.setAlwaysOnTop(true);
-                    window.setImage(nativeImage);
+                    window.setImage(sprite);
                     window.asComponent().setVisible(true);
                     window.updateImage();
                     javax.swing.SwingUtilities.invokeAndWait(() -> {});
@@ -103,13 +102,13 @@ public final class LinuxSmoke {
                     // Some animations deliberately contain an entirely transparent frame.
                     // It must not enter JNA's empty X11 mask path or leave a stale sprite.
                     BufferedImage blank = new BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB);
-                    window.setImage(factory.newNativeImage(blank));
+                    window.setImage(blank);
                     window.updateImage();
                     javax.swing.SwingUtilities.invokeAndWait(() -> {});
                     check(((Window)window.asComponent()).getShape() == null,
                             "blank frame must not reshape the visible window");
                     checkMask((Window)window.asComponent(), false);
-                    window.setImage(nativeImage);
+                    window.setImage(sprite);
                     window.asComponent().setVisible(true);
                     window.updateImage();
                     javax.swing.SwingUtilities.invokeAndWait(() -> {});

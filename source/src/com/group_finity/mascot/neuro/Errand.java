@@ -201,7 +201,7 @@ public final class Errand {
         if (!w.isVisible() || !w.getTopBorder().isOn(p)) return null;
         boolean left = p.x - w.getLeft() + Math.abs(w.getLeft() - x) <= w.getRight() - p.x + Math.abs(w.getRight() - x);
         Action a = c.buildAction(left ? "DashIeCeilingLeftEdgeFromJump" : "DashIeCeilingRightEdgeFromJump", new HashMap<String, String>());
-        return new UserBehavior("JumpFromLeftEdgeOfIE", a, c, true);
+        return new UserBehavior("JumpFromLeftEdgeOfIE", a, c);
     }
 
     /** The other one is still up there: it comes down to the one that fell. */

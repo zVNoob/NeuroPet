@@ -3,8 +3,8 @@ package com.group_finity.mascot.action;
 import com.group_finity.mascot.Mascot;
 import com.group_finity.mascot.animation.Animation;
 import com.group_finity.mascot.environment.Border;
-import com.group_finity.mascot.exception.LostGroundException;
-import com.group_finity.mascot.exception.VariableException;
+import com.group_finity.mascot.action.LostGroundException;
+import com.group_finity.mascot.script.VariableException;
 import com.group_finity.mascot.neuro.Frames;
 import com.group_finity.mascot.neuro.Songs;
 import com.group_finity.mascot.script.VariableMap;
@@ -31,7 +31,7 @@ public class Sing extends BorderedAction {
     private int step, out;
     private boolean in, over;
 
-    public Sing(ResourceBundle schema, List<Animation> animations, VariableMap context) { super(schema, animations, context); }
+    public Sing(String name, ResourceBundle schema, List<Animation> animations, VariableMap context) { super(name, schema, animations, context); }
 
     /** Does she stand there, ready to sing? */
     public static boolean ready(Mascot m) { Long t = stood.get(m); return t != null && System.currentTimeMillis() - t < 400; }
@@ -69,7 +69,7 @@ public class Sing extends BorderedAction {
                 if (way >= 0) {                                                                     // the turtle is on its way to her: once from side to side, and there it is
                     int i = way < 1 ? (int) (way * 2 * P) : (int) ((way - 1) * P + 0.01);
                     if (!Frames.on()) i -= i % (P / 2);
-                    a.next(this.getMascot(), way < 1 ? P + Math.min(i, 2 * P - 1) : 19 * P + Math.min(i, P - 1));
+                    a.apply(this.getMascot(), way < 1 ? P + Math.min(i, 2 * P - 1) : 19 * P + Math.min(i, P - 1));
                     return;
                 }
                 boolean two = l.kind == 'a' || l.kind == 'b';
@@ -78,7 +78,7 @@ public class Sing extends BorderedAction {
                 at = P + k + l.mouth * n + i;
             }
         }
-        a.next(this.getMascot(), Math.min(at, all - 1));
+        a.apply(this.getMascot(), Math.min(at, all - 1));
     }
 
     @Override public boolean hasNext() throws VariableException { return !over && super.hasNext(); }

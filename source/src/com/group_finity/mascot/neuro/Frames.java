@@ -7,7 +7,7 @@ import com.group_finity.mascot.animation.Animation;
 import com.group_finity.mascot.animation.Pose;
 import com.group_finity.mascot.config.Configuration;
 import com.group_finity.mascot.config.Entry;
-import com.group_finity.mascot.hotspot.Hotspot;
+import com.group_finity.mascot.animation.Hotspot;
 import com.group_finity.mascot.script.Variable;
 import java.awt.Point;
 import java.io.File;
@@ -98,11 +98,12 @@ public final class Frames {
     private static boolean walking(String name, List<Animation> own) {
         Pose first = own.get(0).getPoseAt(0);
         if (first == null) return false;
-        String key = name + first.getImageName();
+        String firstPath = "/" + first.imageKey().path().replace('\\', '/');
+        String key = name + firstPath;
         Boolean b = walking.get(key);
         if (b == null) {
             b = false;
-            for (Animation a : own) for (Pose p : poses(a)) if (WALK.matcher(p.getImageName()).find()) b = true;
+            for (Animation a : own) for (Pose p : poses(a)) if (WALK.matcher("/" + p.imageKey().path().replace('\\', '/')).find()) b = true;
             walking.put(key, b);
         }
         return b;
@@ -135,26 +136,30 @@ public final class Frames {
                 List<Animation> l = of(c, "SitWithLegsDown");
                 if (l == null) return null;
                 Pose best = null;
-                for (Animation a : l) for (Pose p : poses(a)) if (best == null || p.getImageName().endsWith("w.png")) best = p;
+                for (Animation a : l) for (Pose p : poses(a)) if (best == null || p.imageKey().path().endsWith("w.png")) best = p;
                 return one(Collections.singletonList(lasting(best, 250)));
             }
             List<Animation> l = of(c, "Bouncing");                                          // only the end of it: she stands and pulls herself together
             if (l == null) return null;
             List<Pose> rest = new ArrayList<Pose>();
             int steps = 0;
-            for (Pose p : poses(l.get(0))) { if (CUT.matcher(p.getImageName()).find()) { rest.clear(); steps = 0; } else { rest.add(p); steps += p.getDuration(); } }
+            for (Pose p : poses(l.get(0))) { if (CUT.matcher("/" + p.imageKey().path().replace('\\', '/')).find()) { rest.clear(); steps = 0; } else { rest.add(p); steps += p.duration(); } }
             if (rest.isEmpty()) return null;
-            if (steps < 10) rest.set(0, lasting(rest.get(0), rest.get(0).getDuration() + 10 - steps));
+            if (steps < 10) rest.set(0, lasting(rest.get(0), rest.get(0).duration() + 10 - steps));
             return one(rest);
         } catch (Throwable t) { log.log(Level.WARNING, "pictures of " + name, t); return null; }
     }
 
-    private static Pose lasting(Pose p, int steps) { return new Pose(p.getImageName(), null, 0, 0, steps, null); }
-    private static List<Animation> one(List<Pose> l) throws Exception { return Collections.singletonList(new Animation(Variable.parse("true"), l.toArray(new Pose[0]), new Hotspot[0])); }
+    private static Pose lasting(Pose p, int steps) { return new Pose(p.imageKey(), 0, 0, steps, null); }
+    private static List<Animation> one(List<Pose> l) throws Exception {
+        int duration = 0;
+        for (Pose p : l) duration += p.duration();
+        return Collections.singletonList(new Animation(Variable.parse("true"), l, Collections.<Hotspot>emptyList(), false, duration));
+    }
 
     static List<Pose> poses(Animation a) {
         List<Pose> l = new ArrayList<Pose>();
-        for (int t = 0, n = a.getDuration(); t < n; ) { Pose p = a.getPoseAt(t); if (p == null || p.getDuration() <= 0) break; l.add(p); t += p.getDuration(); }
+        for (int t = 0, n = a.getDuration(); t < n; ) { Pose p = a.getPoseAt(t); if (p == null || p.duration() <= 0) break; l.add(p); t += p.duration(); }
         return l;
     }
 

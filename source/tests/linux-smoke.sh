@@ -1,5 +1,5 @@
 #!/bin/sh
-# Run on Linux with JDK 8 and an X11/XWayland display (or xvfb-run).
+# Run on Linux with JDK 25 and an X11/XWayland display (or xvfb-run).
 # No real release files, audio, model downloads, or network calls.
 set -eu
 cd -- "$(dirname -- "$0")/.."
@@ -17,7 +17,7 @@ mkdir -p "$tmp/fake/bin"
 cat > "$tmp/fake/bin/java" <<'FAKE'
 #!/bin/sh
 if [ "$1" = "-version" ]; then
-    echo 'openjdk version "1.8.0_test"' >&2
+    echo 'openjdk version "25.0.0_test"' >&2
     exit 0
 fi
 test -f Neurolings.jar
@@ -35,15 +35,15 @@ if DISPLAY= sh "$tmp/Start.sh" >/dev/null 2>&1; then
     echo "Launcher accepted a missing X11 display" >&2
     exit 1
 fi
-CP="$SOURCE/Neurolings.jar:$SOURCE/lib/*"
-"${J}javac" -encoding UTF-8 -cp "$CP" -d "$tmp/classes" tests/LinuxSmoke.java tests/MonitorGeometryTest.java
-"${J}java" -Djava.awt.headless=true -cp "$tmp/classes:$CP" com.group_finity.mascot.environment.MonitorGeometryTest
+CP="$SOURCE/Neurolings.jar:$SOURCE/target/lib/*"
+"${J}javac" --release 25 -encoding UTF-8 -cp "$CP" -d "$tmp/classes" tests/LinuxSmoke.java tests/MonitorGeometryTest.java
+"${J}java" --enable-native-access=ALL-UNNAMED -Djava.awt.headless=true -cp "$tmp/classes:$CP" com.group_finity.mascot.environment.MonitorGeometryTest
 # Simulate the same Windows files being present in a reused extracted package.
 cd "$tmp"
 mkdir -p ai voice_engine/cpu_voice ear/app
 touch ai/ollama.exe voice_engine/cpu_voice/bert.onnx ear/app/whisper-server.exe
 if [ "${1:-}" = --headless ]; then
-    "${J}java" -Djava.awt.headless=true -cp "$tmp/classes:$CP" com.group_finity.mascot.neuro.LinuxSmoke --headless
+    "${J}java" --enable-native-access=ALL-UNNAMED -Djava.awt.headless=true -cp "$tmp/classes:$CP" com.group_finity.mascot.neuro.LinuxSmoke --headless
 else
-    "${J}java" -Dsun.java2d.opengl=false -Dsun.java2d.xrender=true -cp "$tmp/classes:$CP" com.group_finity.mascot.neuro.LinuxSmoke
+    "${J}java" --enable-native-access=ALL-UNNAMED -Dsun.java2d.opengl=false -Dsun.java2d.xrender=true -cp "$tmp/classes:$CP" com.group_finity.mascot.neuro.LinuxSmoke
 fi

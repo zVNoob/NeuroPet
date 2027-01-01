@@ -1,5 +1,5 @@
 #!/bin/sh
-# Linux launcher for NeuroPet. Uses an existing Java 8 desktop runtime.
+# Linux launcher for NeuroPet. Uses a Java 25+ desktop runtime.
 set -eu
 cd -- "$(dirname -- "$0")"
 
@@ -14,12 +14,12 @@ fi
 JAVA=java
 if [ -n "${JAVA_HOME:-}" ]; then JAVA="$JAVA_HOME/bin/java"; fi
 if ! command -v "$JAVA" >/dev/null 2>&1; then
-    echo "Install a Java 8 desktop runtime or set JAVA_HOME to one." >&2
+    echo "Install a Java 25+ desktop runtime or set JAVA_HOME to one." >&2
     exit 1
 fi
-# Java 15+ no longer includes the Nashorn engine used by the original animation code.
-case $("$JAVA" -version 2>&1) in
-    *'version "1.8.'*) ;;
-    *) echo "NeuroPet needs Java 8 (the animation engine uses Nashorn)." >&2; exit 1 ;;
-esac
+JAVA_MAJOR=$("$JAVA" -version 2>&1 | sed -n 's/.*version "\([^."]*\).*/\1/p' | head -n 1)
+if [ -z "$JAVA_MAJOR" ] || [ "$JAVA_MAJOR" -lt 25 ] 2>/dev/null; then
+    echo "NeuroPet needs Java 25 or newer." >&2
+    exit 1
+fi
 exec "$JAVA" -Xmx512m -Dfile.encoding=UTF-8 -Dsun.java2d.opengl=false -Dsun.java2d.xrender=true -jar Neurolings.jar "$@"

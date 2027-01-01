@@ -1,8 +1,8 @@
 package com.group_finity.mascot.neuro;
 
 import com.group_finity.mascot.Mascot;
-import com.group_finity.mascot.NativeFactory;
-import com.group_finity.mascot.image.TranslucentWindow;
+import com.group_finity.mascot.platform.NativeFactory;
+import com.group_finity.mascot.platform.TranslucentWindow;
 import com.group_finity.mascot.win.SmoothWindow;
 import java.awt.BasicStroke;
 import java.awt.Color;
@@ -109,7 +109,7 @@ public final class Drop {
         Paper(Mascot m, String kind, String ext) { super("NeuroPaper"); setDaemon(true); this.m = m; im = draw(kind, ext, Math.max(0.6, Songs.scaling())); }
         @Override public void run() {
             try {
-                if (!Bubble.mockUnseen) { w = NativeFactory.getInstance().newTransparentWindow(); s = SmoothWindow.of(w); if (s != null) { s.ghost(); w.setAlwaysOnTop(true); } }
+                if (!Bubble.mockUnseen) { w = NativeFactory.getInstance().newTranslucentWindow(); s = SmoothWindow.of(w); if (s != null) { s.ghost(); w.setAlwaysOnTop(true); } }
                 long t0 = System.currentTimeMillis(); double big = Songs.scaling(); boolean first = true; double sx = Double.NaN, sy = 0;
                 for (long t; (t = System.currentTimeMillis() - t0) < 3400 && !Brain.left(m); Thread.sleep(16)) {
                     java.awt.Rectangle b = Smooth.bounds(m); Point a = m.getAnchor(); boolean turtle = "Tuteling".equals(Brain.base(m.getImageSet()));

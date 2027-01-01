@@ -1,219 +1,284 @@
-/*
- * Decompiled with CFR 0.152.
- */
 package com.group_finity.mascot.action;
 
 import com.group_finity.mascot.Mascot;
-import com.group_finity.mascot.action.Action;
 import com.group_finity.mascot.animation.Animation;
 import com.group_finity.mascot.environment.MascotEnvironment;
-import com.group_finity.mascot.exception.LostGroundException;
-import com.group_finity.mascot.exception.VariableException;
-import com.group_finity.mascot.hotspot.Hotspot;
 import com.group_finity.mascot.script.Variable;
+import com.group_finity.mascot.script.VariableException;
 import com.group_finity.mascot.script.VariableMap;
-import java.util.List;
-import java.util.ResourceBundle;
-import java.util.logging.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-public abstract class ActionBase
-implements Action {
-    private static final Logger log = Logger.getLogger(ActionBase.class.getName());
-    public static final String PARAMETER_DURATION = "Duration";
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.ResourceBundle;
+import java.util.concurrent.locks.ReadWriteLock;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
+
+/**
+ * Abstract class that implements common functionality of actions, preserving NeuroPet's
+ * {@link com.group_finity.mascot.neuro.Frames} dynamic animation switching and {@code Stay} duration scaling.
+ *
+ * @author Yuki Yamada
+ * @author Shimeji-ee Group
+ */
+public abstract class ActionBase implements Action {
+    private static final Logger log = LoggerFactory.getLogger(ActionBase.class);
+
+    private static final String PARAMETER_DURATION = "Duration";
     private static final int DEFAULT_DURATION = Integer.MAX_VALUE;
-    public static final String PARAMETER_CONDITION = "Condition";
+
+    private static final String PARAMETER_CONDITION = "Condition";
     private static final boolean DEFAULT_CONDITION = true;
-    public static final String PARAMETER_DRAGGABLE = "Draggable";
+
+    private static final String PARAMETER_DRAGGABLE = "Draggable";
     private static final boolean DEFAULT_DRAGGABLE = true;
+
+    private static final String PARAMETER_AFFORDANCE = "Affordance";
+    private static final String DEFAULT_AFFORDANCE = "";
+
+    private final String name;
+    private final ResourceBundle schema;
+    private final List<Animation> animations;
+    private final VariableMap variables;
+    private final ReadWriteLock variableLock = new ReentrantReadWriteLock();
     private Mascot mascot;
     private int startTime;
-    private List<Animation> animations;
-    private VariableMap variables;
-    private ResourceBundle schema;
-    private String neuroName;                                   // Neuro v3: the list of pictures can change while the motion goes on (see neuro.Frames)
     private String neuroWhich;
-    private java.util.Map<String, List<Animation>> neuroLists;
+    private Map<String, List<Animation>> neuroLists;
 
-    public ActionBase(ResourceBundle schema, List<Animation> animations, VariableMap context) {
+    public ActionBase(final String name, final ResourceBundle schema, final List<Animation> animations,
+                      final VariableMap context) {
+        this.name = name;
         this.schema = schema;
         this.animations = animations;
         this.variables = context;
     }
 
+    @Override
     public String toString() {
-        try {
-            return "Action (" + this.getClass().getSimpleName() + "," + this.getName() + ")";
-        }
-        catch (VariableException e) {
-            return "Action (" + this.getClass().getSimpleName() + "," + null + ")";
-        }
+        String nameString = name == null ? "anonymous" : "name=" + name;
+        return "Action[" + nameString + ",className=" + getClass().getSimpleName() + ']';
     }
 
     @Override
-    public void init(Mascot mascot) throws VariableException {
-        this.setMascot(mascot);
-        this.setTime(0);
-        this.getVariables().put("mascot", (Object)mascot);
-        this.getVariables().put("action", (Object)this);
-        this.getVariables().init();
-        for (Animation animation : this.animations) {
-            animation.init();
+    public void init(final Mascot mascot) throws VariableException {
+        if (mascot == null) {
+            return;
         }
-        if (this.neuroLists != null) {
-            for (List<Animation> l : this.neuroLists.values()) if (l != null) for (Animation animation : l) animation.init();
+
+        setMascot(mascot);
+        setTime(0);
+
+        putVariable("mascot", mascot);
+        putVariable("action", this);
+
+        variableLock.writeLock().lock();
+        try {
+            getVariables().init();
+        } finally {
+            variableLock.writeLock().unlock();
+        }
+
+        if (!animations.isEmpty()) {
+            for (final Animation animation : animations) {
+                animation.init();
+            }
+        }
+        if (neuroLists != null) {
+            for (List<Animation> list : neuroLists.values()) {
+                if (list != null) {
+                    for (final Animation animation : list) {
+                        animation.init();
+                    }
+                }
+            }
         }
     }
 
     @Override
     public void next() throws LostGroundException, VariableException {
-        this.initFrame();
-        this.getMascot().getAffordances().clear();
-        if (!(this instanceof ScanMove) && !(this instanceof ScanJump)) {
-            try {
-                String a = this.eval(this.schema.getString("Affordance"), String.class, "");
-                if (a != null && !a.isEmpty() && !this.getMascot().getAffordances().contains(a)) {
-                    this.getMascot().getAffordances().add(a);
-                }
-            } catch (Exception e) { }
+        if (getMascot() == null) {
+            return;
         }
-        this.refreshHotspots();
-        this.tick();
+
+        resetVariables();
+
+        if (!getMascot().getAffordances().isEmpty()) {
+            getMascot().getAffordances().clear();
+        }
+        if (!getAffordance().trim().isEmpty()) {
+            getMascot().getAffordances().add(getAffordance());
+        }
+
+        refreshHotspots();
+        tick();
     }
 
-    private void initFrame() {
-        this.getVariables().initFrame();
-        for (Animation animation : this.getAnimations()) {
-            animation.initFrame();
+    private void resetVariables() {
+        variableLock.writeLock().lock();
+        try {
+            getVariables().resetValues();
+        } finally {
+            variableLock.writeLock().unlock();
         }
-    }
 
-    protected List<Animation> getAnimations() {
-        List<Animation> l = this.animations;
-        if (this.neuroName == null) {
-            try { this.neuroName = this.getName(); } catch (VariableException e) { }
-            if (this.neuroName == null) this.neuroName = "";
-        }
-        String which = this.neuroName.isEmpty() ? null : com.group_finity.mascot.neuro.Frames.which(this.mascot, this.neuroName, l);
-        if (which != null) {
-            if (this.neuroLists == null) this.neuroLists = new java.util.HashMap<String, List<Animation>>();
-            List<Animation> other = this.neuroLists.get(which);
-            if (other == null && !this.neuroLists.containsKey(which)) {
-                other = com.group_finity.mascot.neuro.Frames.build(this.mascot, which, this.neuroName);
-                if (other != null) for (Animation animation : other) animation.init();
-                this.neuroLists.put(which, other);
+        if (!getAnimations().isEmpty()) {
+            for (final Animation animation : getAnimations()) {
+                animation.resetCondition();
             }
-            if (other != null) l = other;
         }
-        if (which == null ? this.neuroWhich != null : !which.equals(this.neuroWhich)) {
-            this.neuroWhich = which;
-            for (Animation animation : l) animation.initFrame();
-        }
-        return l;
-    }
-
-    /** The pictures an action was made with (for neuro.Frames). */
-    public static List<Animation> neuroAnimations(Action a) {
-        return a instanceof ActionBase ? ((ActionBase) a).animations : null;
     }
 
     protected abstract void tick() throws LostGroundException, VariableException;
 
     @Override
     public boolean hasNext() throws VariableException {
-        boolean effective = this.isEffective();
-        boolean inTime = this.getTime() < this.getDuration();
-        return effective && inTime;
+        return getMascot() != null && getTime() < getDuration() && isEffective();
     }
 
     protected void refreshHotspots() {
-        this.getMascot().getHotspots().clear();
+        ReadWriteLock lock = getMascot().getHotspotLock();
+        lock.writeLock().lock();
         try {
-            if (this.getAnimation() != null) {
-                for (Hotspot hotspot : this.getAnimation().getHotspots()) {
-                    this.getMascot().getHotspots().add(hotspot);
+            Animation animation = getAnimation();
+            if (animation != null) {
+                getMascot().setHotspots(animation.getHotspots());
+            }
+        } catch (VariableException e) {
+            getMascot().clearHotspots();
+        } finally {
+            lock.writeLock().unlock();
+        }
+    }
+
+    private String getName() {
+        return name;
+    }
+
+    protected ResourceBundle getSchema() {
+        return schema;
+    }
+
+    protected List<Animation> getAnimations() {
+        List<Animation> l = animations;
+        String actionName = name != null ? name : "";
+        String which = actionName.isEmpty() || mascot == null
+                ? null : com.group_finity.mascot.neuro.Frames.which(mascot, actionName, l);
+        if (which != null) {
+            if (neuroLists == null) {
+                neuroLists = new HashMap<>();
+            }
+            List<Animation> other = neuroLists.get(which);
+            if (other == null && !neuroLists.containsKey(which)) {
+                other = com.group_finity.mascot.neuro.Frames.build(mascot, which, actionName);
+                if (other != null) {
+                    for (Animation animation : other) {
+                        animation.init();
+                    }
                 }
+                neuroLists.put(which, other);
+            }
+            if (other != null) {
+                l = other;
             }
         }
-        catch (VariableException ex) {
-            this.getMascot().getHotspots().clear();
+        if (which == null ? neuroWhich != null : !which.equals(neuroWhich)) {
+            neuroWhich = which;
+            for (Animation animation : l) {
+                animation.resetCondition();
+            }
         }
+        return l;
     }
 
-    public Boolean isDraggable() throws VariableException {
-        return this.eval(this.schema.getString(PARAMETER_DRAGGABLE), Boolean.class, true);
-    }
-
-    private Boolean isEffective() throws VariableException {
-        return this.eval(this.schema.getString(PARAMETER_CONDITION), Boolean.class, true);
-    }
-
-    private int getDuration() throws VariableException {
-        int d = ((Number)this.eval(this.schema.getString(PARAMETER_DURATION), Number.class, Integer.MAX_VALUE)).intValue();
-        return this instanceof Stay ? com.group_finity.mascot.NeuroExtras.scaleStay(d) : d;
-    }
-
-    private void setMascot(Mascot mascot) {
-        this.mascot = mascot;
-    }
-
-    protected Mascot getMascot() {
-        return this.mascot;
-    }
-
-    protected int getTime() {
-        return this.getMascot().getTime() - this.startTime;
-    }
-
-    protected void setTime(int time) {
-        this.startTime = this.getMascot().getTime() - time;
-    }
-
-    private String getName() throws VariableException {
-        return this.eval(this.schema.getString("Name"), String.class, null);
+    /** The pictures an action was made with (for {@link com.group_finity.mascot.neuro.Frames}). */
+    public static List<Animation> neuroAnimations(Action a) {
+        return a instanceof ActionBase ab ? ab.animations : null;
     }
 
     protected Animation getAnimation() throws VariableException {
-        for (Animation animation : this.getAnimations()) {
-            if (!animation.isEffective(this.getVariables())) continue;
-            return animation;
+        List<Animation> list = getAnimations();
+        if (!list.isEmpty()) {
+            variableLock.readLock().lock();
+            try {
+                for (final Animation animation : list) {
+                    if (animation.isEffective(getVariables())) {
+                        return animation;
+                    }
+                }
+            } finally {
+                variableLock.readLock().unlock();
+            }
         }
         return null;
     }
 
     protected VariableMap getVariables() {
-        return this.variables;
+        return variables;
     }
 
-    /*
-     * WARNING - Removed try catching itself - possible behaviour change.
-     */
-    protected void putVariable(String key, Object value) {
-        VariableMap variableMap = this.getVariables();
-        synchronized (variableMap) {
-            this.getVariables().put(key, value);
+    protected void putVariable(final String key, final Object value) {
+        variableLock.writeLock().lock();
+        try {
+            getVariables().put(key, value);
+        } finally {
+            variableLock.writeLock().unlock();
         }
     }
 
-    /*
-     * WARNING - Removed try catching itself - possible behaviour change.
-     */
-    protected <T> T eval(String name, Class<T> type, T defaultValue) throws VariableException {
-        VariableMap variableMap = this.getVariables();
-        synchronized (variableMap) {
-            Variable variable = this.getVariables().getRawMap().get(name);
-            if (variable != null) {
-                return type.cast(variable.get(this.getVariables()));
-            }
-        }
-        return defaultValue;
+    protected ReadWriteLock getVariableLock() {
+        return variableLock;
+    }
+
+    protected Mascot getMascot() {
+        return mascot;
+    }
+
+    private void setMascot(final Mascot mascot) {
+        this.mascot = mascot;
     }
 
     protected MascotEnvironment getEnvironment() {
-        return this.getMascot().getEnvironment();
+        return getMascot().getEnvironment();
     }
 
-    protected ResourceBundle getSchema() {
-        return this.schema;
+    protected int getTime() {
+        return getMascot().getTime() - startTime;
+    }
+
+    protected void setTime(final int time) {
+        startTime = getMascot().getTime() - time;
+    }
+
+    private int getDuration() throws VariableException {
+        int d = eval(schema.getString(PARAMETER_DURATION), Number.class, DEFAULT_DURATION).intValue();
+        return this instanceof Stay ? com.group_finity.mascot.NeuroExtras.scaleStay(d) : d;
+    }
+
+    private boolean isEffective() throws VariableException {
+        return eval(schema.getString(PARAMETER_CONDITION), Boolean.class, DEFAULT_CONDITION);
+    }
+
+    public boolean isDraggable() throws VariableException {
+        return eval(schema.getString(PARAMETER_DRAGGABLE), Boolean.class, DEFAULT_DRAGGABLE);
+    }
+
+    protected String getAffordance() throws VariableException {
+        return eval(schema.getString(PARAMETER_AFFORDANCE), String.class, DEFAULT_AFFORDANCE);
+    }
+
+    protected <T> T eval(final String name, final Class<T> type, final T defaultValue) throws VariableException {
+        variableLock.readLock().lock();
+        try {
+            final Variable variable = getVariables().getRawMap().get(name);
+            if (variable != null) {
+                return type.cast(variable.get(getVariables()));
+            }
+        } finally {
+            variableLock.readLock().unlock();
+        }
+        return defaultValue;
     }
 }
-

@@ -183,7 +183,7 @@ final class Wear {
         synchronized Smooth.Worn whole() {
             if (whole == null) {
                 BufferedImage b = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB_PRE); System.arraycopy(px, 0, ((java.awt.image.DataBufferInt) b.getRaster().getDataBuffer()).getData(), 0, w * h);
-                Smooth.Worn n = new Smooth.Worn(); n.image = com.group_finity.mascot.NativeFactory.getInstance().newNativeImage(b); n.ox = ox; n.oy = oy; n.w = w; n.h = h; whole = n;
+                Smooth.Worn n = new Smooth.Worn(); n.image = b; n.ox = ox; n.oy = oy; n.w = w; n.h = h; whole = n;
             }
             return whole;
         }

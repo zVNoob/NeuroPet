@@ -79,28 +79,41 @@ public final class Reach {
     private static int clamp(int v, int lo, int hi) { return Math.max(lo, Math.min(hi, v)); }
 
     /** The screens; the main one without the taskbar. */
-    private static List<Rectangle> screens(Environment e) throws Exception {
-        List<Rectangle> r = new ArrayList<Rectangle>(); if (workArea == null) { java.lang.reflect.Method m = Environment.class.getDeclaredMethod("getWorkArea"); m.setAccessible(true); workArea = m; } Rectangle work = ((Area) workArea.invoke(e)).toRectangle();
-        for (Area a : (Collection<Area>) e.getScreens()) { Rectangle s = a.toRectangle(); if (!s.isEmpty()) r.add(s.contains(work) && !work.isEmpty() ? work : s); }
-        if (r.isEmpty() && !work.isEmpty()) r.add(work);
+    private static List<Rectangle> screens(Environment e) {
+        List<Rectangle> r = new ArrayList<Rectangle>();
+        List<Rectangle> works = new ArrayList<Rectangle>();
+        for (Area a : e.getComplexWorkArea().getAreas()) {
+            Rectangle w = a.toRectangle();
+            if (!w.isEmpty()) works.add(w);
+        }
+        for (Area a : e.getScreens()) {
+            Rectangle s = a.toRectangle();
+            if (s.isEmpty()) continue;
+            Rectangle chosen = s;
+            for (Rectangle w : works) {
+                if (s.contains(w)) { chosen = w; break; }
+            }
+            r.add(chosen);
+        }
+        if (r.isEmpty()) r.addAll(works);
         return r;
     }
 
     // ------------------------------------------------------------ for the engine
 
-    /** Instead of Environment.moveActiveIE. */
+    /** Instead of Environment.moveActiveWindow. */
     public static void move(Environment e, Mascot m, Point to) {
         try {
             Pointer w = active(e);
             if (w == null) return;
-            Area a = e.getActiveIE(); List<Rectangle> screens = screens(e);
+            Area a = e.getActiveWindow(); List<Rectangle> screens = screens(e);
             Rectangle at = hold(new Rectangle(to.x, to.y, a.getWidth(), a.getHeight()), screens);
             synchronized (Reach.class) {
                 long now = System.currentTimeMillis();
                 if (gliding && w.equals(held)) return;                                      // on its way back
                 if (m == by && held != null && !w.equals(held) && now - moved < 1500) return;     // another window has come to the front: that one was not hers
                 Rectangle before = Win.rect(w);
-                e.moveActiveIE(at.getLocation());
+                e.moveActiveWindow(at.getLocation());
                 Pointer real = active(e); if (real == null || !real.equals(w)) return;
                 Rectangle after = Win.rect(w);
                 if (after == null || w.equals(held) && after.equals(last)) return;                 // stopped at the edge (or it cannot be moved)
@@ -142,21 +155,21 @@ public final class Reach {
     /** "Restore windows" in the menu: also those of which only a strip is left, or whose title bar is above the screen. */
     public static int restore(Environment e) {
         int n = 0;
-        try {
-            List<Rectangle> screens = screens(e); List<Pointer> lost = new ArrayList<Pointer>();
-            Win.U.I.EnumWindows((w, d) -> { try { if (Win.usable(w) && Win.titled(w) && (mockOnly == null || Win.title(w).contains(mockOnly))) { Rectangle r = Win.rect(w); if (r != null && r.width >= 80 && r.height >= TITLE && !graspable(r, screens, 200)) lost.add(w); } } catch (Throwable t) { } return true; }, null);
-            for (Pointer w : lost) { Rectangle r = rest(Win.rect(w), screens); Rectangle s = home(r, screens); int d = 25 * (n++ % 8); Win.put(w, r.x > s.x + s.width / 2 ? r.x - d : r.x + d, r.y > s.y + s.height / 2 ? r.y - d : r.y + d, true); }
-        } catch (Throwable t) { log.log(Level.WARNING, "restore windows", t); }
-        try { e.restoreIE(); } catch (Throwable t) { log.log(Level.WARNING, "restore windows", t); }
+        if (com.sun.jna.Platform.isWindows()) {
+            try {
+                List<Rectangle> screens = screens(e); List<Pointer> lost = new ArrayList<Pointer>();
+                Win.U.I.EnumWindows((w, d) -> { try { if (Win.usable(w) && Win.titled(w) && (mockOnly == null || Win.title(w).contains(mockOnly))) { Rectangle r = Win.rect(w); if (r != null && r.width >= 80 && r.height >= TITLE && !graspable(r, screens, 200)) lost.add(w); } } catch (Throwable t) { } return true; }, null);
+                for (Pointer w : lost) { Rectangle r = rest(Win.rect(w), screens); Rectangle s = home(r, screens); int d = 25 * (n++ % 8); Win.put(w, r.x > s.x + s.width / 2 ? r.x - d : r.x + d, r.y > s.y + s.height / 2 ? r.y - d : r.y + d, true); }
+            } catch (Throwable t) { log.log(Level.WARNING, "restore windows", t); }
+        }
+        try { e.restoreWindows(); } catch (Throwable t) { log.log(Level.WARNING, "restore windows", t); }
         return n;
     }
 
-    private static volatile java.lang.reflect.Method workArea;
-    private static Field active;
     /** The window the engine means by "active". */
-    private static Pointer active(Environment e) throws Exception {
-        if (active == null) { Field f = e.getClass().getDeclaredField("activeIEobject"); f.setAccessible(true); active = f; }
-        return (Pointer) active.get(null);
+    private static Pointer active(Environment e) {
+        long id = e.getActiveWindowId();
+        return id == 0 ? null : Pointer.createConstant(id);
     }
 
     /** Only loaded on Windows. */
